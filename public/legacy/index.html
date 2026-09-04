@@ -172,7 +172,7 @@ small.mut{color:var(--muted)}
 <p style="font-size:12px;color:#666">৫ জায়গায় burn করেন — প্রতিদিন রাতে এখানে বসান, প্রফিট থেকে auto বাদ যাবে।</p>
 <div class="flex2">
 <select id="adCh"><option>Facebook Boost</option><option>FB Ad Manager</option><option>TikTok Boost</option><option>Page Admin/Moderator</option><option>অন্যান্য</option></select>
-<input id="adAmt" type="number" placeholder="টাকা ৳">
+<input id="adAmt" type="text" inputmode="numeric" placeholder="টাকা ৳">
 </div>
 <input id="adDate" type="date">
 <button class="btn btn-orange" id="addAdBtn" onclick="addAd()">➕ এড খরচ যোগ</button>
@@ -229,9 +229,9 @@ small.mut{color:var(--muted)}
 <div class="card" style="border:2px solid var(--orange)">
 <h3>🚚 ডেলিভারি চার্জ সেটিং</h3>
 <p style="font-size:12px">কাস্টমার থেকে <b>ফি</b> (COD এর ভেতর) vs কুরিয়ার <b>খরচ</b> — প্রফিটে auto হিসাব হবে।</p>
-<div class="flex2"><div><small>ঢাকা-ভেতর খরচ ৳</small><input id="sh_ic" type="number"></div><div><small>ফি (কাস্টমার) ৳</small><input id="sh_if" type="number"></div></div>
-<div class="flex2"><div><small>সাব-ঢাকা খরচ ৳</small><input id="sh_sc" type="number"></div><div><small>ফি ৳</small><input id="sh_sf" type="number"></div></div>
-<div class="flex2"><div><small>বাইরে খরচ ৳</small><input id="sh_oc" type="number"></div><div><small>ফি ৳</small><input id="sh_of" type="number"></div></div>
+<div class="flex2"><div><small>ঢাকা-ভেতর খরচ ৳</small><input id="sh_ic" type="text" inputmode="numeric"></div><div><small>ফি (কাস্টমার) ৳</small><input id="sh_if" type="text" inputmode="numeric"></div></div>
+<div class="flex2"><div><small>সাব-ঢাকা খরচ ৳</small><input id="sh_sc" type="text" inputmode="numeric"></div><div><small>ফি ৳</small><input id="sh_sf" type="text" inputmode="numeric"></div></div>
+<div class="flex2"><div><small>বাইরে খরচ ৳</small><input id="sh_oc" type="text" inputmode="numeric"></div><div><small>ফি ৳</small><input id="sh_of" type="text" inputmode="numeric"></div></div>
 <button class="btn btn-orange" onclick="saveShip()">💾 সেভ</button>
 </div>
 <div class="card">
@@ -323,13 +323,13 @@ small.mut{color:var(--muted)}
 <input type="file" id="pImgFile" accept="image/*" style="display:none" onchange="pickPImg(event)">
 <div class="flex2">
 <select id="pCat"><option>ফ্রক</option><option>পাঞ্জাবি</option><option>রম্পার</option><option>সেট</option><option>শীতের পোশাক</option><option>অন্যান্য</option></select>
-<input id="pLow" type="number" placeholder="লো লিমিট (যেমন 5)" value="5">
+<input id="pLow" type="text" inputmode="numeric" placeholder="লো লিমিট (যেমন 5)" value="5">
 </div>
-<div class="flex2"><input id="pBuy" type="number" placeholder="কেনা দাম ৳"><input id="pSell" type="number" placeholder="বিক্রি দাম ৳ *"></div>
+<div class="flex2"><input id="pBuy" type="text" inputmode="numeric" placeholder="কেনা দাম ৳"><input id="pSell" type="text" inputmode="numeric" placeholder="বিক্রি দাম ৳ *"></div>
 <h3 style="margin-top:8px;font-size:14px">Size / Color + Qty</h3>
 <div id="varInputs">
-<div class="var-row"><input placeholder="Size যেমন 0-6M"><input placeholder="Color যেমন গোলাপি"><input type="number" placeholder="Qty" value="10"><button class="row-x" onclick="this.parentElement.remove()">✕</button></div>
-<div class="var-row"><input placeholder="Size যেমন 6-12M"><input placeholder="Color"><input type="number" placeholder="Qty" value="10"><button class="row-x" onclick="this.parentElement.remove()">✕</button></div>
+<div class="var-row"><input placeholder="Size যেমন 0-6M"><input placeholder="Color যেমন গোলাপি"><input type="text" inputmode="numeric" placeholder="Qty" value="10"><button class="row-x" onclick="this.parentElement.remove()">✕</button></div>
+<div class="var-row"><input placeholder="Size যেমন 6-12M"><input placeholder="Color"><input type="text" inputmode="numeric" placeholder="Qty" value="10"><button class="row-x" onclick="this.parentElement.remove()">✕</button></div>
 </div>
 <button class="btn-small btn btn-gray" onclick="addVarRow()">+ আরেকটা Size যোগ</button>
 <button class="btn" id="saveProductBtn" onclick="saveProduct()">✅ সেভ করুন</button>
@@ -341,7 +341,7 @@ small.mut{color:var(--muted)}
 <h2>📥 স্টক ইন (নতুন মাল এলো)</h2>
 <select id="inProd"></select>
 <select id="inVar"></select>
-<input id="inQty" type="number" placeholder="কয় পিস এলো?" value="10">
+<input id="inQty" type="text" inputmode="numeric" placeholder="কয় পিস এলো?" value="10">
 <input id="inNote" placeholder="নোট (যেমন: ইসলামপুর থেকে কেনা)">
 <button class="btn btn-green" onclick="doStock('in')">✅ স্টক বাড়ান</button>
 </div></div>
@@ -352,7 +352,7 @@ small.mut{color:var(--muted)}
 <p style="font-size:12px;color:#888">Facebook অর্ডারের জন্য এটা ব্যবহার করবেন না — অর্ডার পেজ থেকে অর্ডার করুন, স্টক অটো কমবে।</p>
 <select id="outProd"></select>
 <select id="outVar"></select>
-<input id="outQty" type="number" placeholder="কয় পিস কমাবেন?" value="1">
+<input id="outQty" type="text" inputmode="numeric" placeholder="কয় পিস কমাবেন?" value="1">
 <input id="outNote" placeholder="কারণ">
 <button class="btn btn-orange" onclick="doStock('out')">✅ স্টক কমান</button>
 </div></div>
@@ -371,10 +371,10 @@ small.mut{color:var(--muted)}
 <select id="oProd"></select>
 <select id="oVar"></select>
 <div id="oProdPrev"></div>
-<div class="flex2"><input id="oQty" type="number" value="1"><button class="btn-small btn btn-blue" onclick="addItemToOrder()">+ যোগ</button></div>
+<div class="flex2"><input id="oQty" type="text" inputmode="numeric" value="1"><button class="btn-small btn btn-blue" onclick="addItemToOrder()">+ যোগ</button></div>
 <div id="oItems"></div>
 <div class="row space" style="margin-top:6px"><small class="mut" id="oItemsTotal">Items total: ৳0</small></div>
-<div><small style="font-size:12px;font-weight:700">💰 COD ৳ (customer দিবে — Steadfast এ যাবে)</small><input id="oCod" type="number" placeholder="auto (type korlei fix)" oninput="oCodManual=true"></div>
+<div><small style="font-size:12px;font-weight:700">💰 COD ৳ (customer দিবে — Steadfast এ যাবে)</small><input id="oCod" type="text" inputmode="numeric" placeholder="auto (type korlei fix)" oninput="oCodManual=true"></div>
 </div>
 <textarea id="oNote" rows="1" placeholder="নোট (লিখলেই Steadfast এ যাবে, খালি রাখলে যাবে না)"></textarea>
 <label style="font-size:13px;display:block;margin-top:6px"><input type="checkbox" id="oAuto" checked style="width:auto"> 🚚 সেভ করলেই Steadfast এ auto পাঠান</label>
@@ -408,7 +408,7 @@ function isLow(p){return p.variants.some(v=>v.qty<=p.low)}
 function go(n){if((n==='reports'||n==='more')&&typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক দেখতে পারে');return}document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));document.querySelectorAll('nav button').forEach(e=>e.classList.remove('active'));$('page-'+n).classList.add('active');$('n-'+n).classList.add('active');try{sessionStorage.setItem('lastPage',n)}catch(e){}if(n==='more'){renderHist();try{renderTeam()}catch(e){}try{fillShip()}catch(e){}}window.scrollTo(0,0)}
 function openModal(id){if(id==='mIn'||id==='mOut')fillStockSelects(id==='mIn'?'in':'out');$(id).classList.add('open')}
 function closeModal(id){$(id).classList.remove('open')}
-function addVarRow(size,color,qty,vid){const d=document.createElement('div');d.className='var-row';if(vid)d.dataset.vid=vid;d.innerHTML=`<input placeholder="Size" value="${size||''}"><input placeholder="Color" value="${color||''}"><input type="number" placeholder="Qty" value="${qty??10}"><button class="row-x" onclick="this.parentElement.remove()">✕</button>`;$('varInputs').appendChild(d)}
+function addVarRow(size,color,qty,vid){const d=document.createElement('div');d.className='var-row';if(vid)d.dataset.vid=vid;d.innerHTML=`<input placeholder="Size" value="${size||''}"><input placeholder="Color" value="${color||''}"><input type="text" inputmode="numeric" placeholder="Qty" value="${qty??10}"><button class="row-x" onclick="this.parentElement.remove()">✕</button>`;$('varInputs').appendChild(d)}
 function openProductModal(){editingId=null;$('mProductTitle').textContent='➕ নতুন ডিজাইন যোগ করুন';$('saveProductBtn').textContent='✅ সেভ করুন';$('pName').value='';$('pCode').value='';$('pBuy').value='';$('pSell').value='';$('pLow').value=5;$('varInputs').innerHTML='';addVarRow();addVarRow();pImgData='';if($('pImgFile'))$('pImgFile').value='';showPImg();openModal('mProduct')}
 function editProduct(id){
 if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক এডিট করতে পারে');return}
@@ -597,7 +597,7 @@ if(filterStatus)list=list.filter(o=>o.status===filterStatus);
 $('orderList').innerHTML=list.map(o=>`<div class="card"><div class="row space"><div><b>${o.id}</b> • ${o.date}<br><b>${o.customer}</b> 📞 ${o.phone}<br><small>${o.address}</small></div><span class="status st-${o.status}">${bnStatus(o.status)}</span></div>
 <div style="margin:6px 0">${o.items.map(i=>`<div class="row" style="gap:6px;margin:2px 0">${prodThumb(i.productId,40)}<div>• ${i.productName} [${i.variantLabel}] x ${i.qty}</div></div>`).join('')}</div>
 <div class="row space"><b>মোট: ৳${o.total}</b><small>${o.payment}</small></div>
-<div style="margin-top:4px"><small>💰 COD ৳ (Steadfast এ যাবে): </small><input type="number" value="${codOf(o)}" style="width:110px;display:inline-block;padding:6px" onchange="setCod('${o.id}',this.value)"></div>
+<div style="margin-top:4px"><small>💰 COD ৳ (Steadfast এ যাবে): </small><input type="text" inputmode="numeric" value="${codOf(o)}" style="width:110px;display:inline-block;padding:6px" onchange="setCod('${o.id}',this.value)"></div>
 <div><small>🚚 ${zoneName(o.zone||'outside')} • ডেলিভারি ফি ৳${o.dcharge||0} (COD এর ভেতর)</small></div>
 <div><small class="mut">Invoice: <b>${o.id}</b> (parcel pathale auto jabe, haate likhte hobe na)</small></div>
 ${o.steadfastId?`<div>🚚 Consignment: <b>${o.steadfastId}</b> ${o.trackingCode?`• Tracking: <b>${o.trackingCode}</b>`:''} <a href="https://steadfast.com.bd/t/${o.trackingCode||o.steadfastId}" target="_blank">Track ↗</a></div>`:'<small class="mut">Steadfast এ এখনো পাঠাননি</small>'}
@@ -741,6 +741,8 @@ async function createSteadfastOrder(orderId){
 const o=DB.orders.find(x=>x.id===orderId);if(!o)return;
 if(o.steadfastId&&!confirm('এই অর্ডার আগেই Steadfast এ গেছে ('+o.steadfastId+'). আবার পাঠাবেন?'))return;
 flushNum();if(!confirm(`Steadfast এ পাঠাবেন?\nInvoice: ${o.id}\n${o.customer}, ${o.phone}\nমাল: ${o.items.map(i=>i.productName+' x'+i.qty).join(', ')}\nCOD ৳${codOf(o)}\nNote: ${((o.note||'').trim()||'(খালি — যাবে না)').slice(0,80)}`))return;
+const j=await steadApi('/create_order','POST',buildParcelBody(o));
+if(j&&j.consignmentems.map(i=>i.productName+' x'+i.qty).join(', ')}\nCOD ৳${codOf(o)}\nNote: ${((o.note||'').trim()||'(খালি — যাবে না)').slice(0,80)}`))return;
 const j=await steadApi('/create_order','POST',buildParcelBody(o));
 if(j&&j.consignment){
 o.steadfastId=String(j.consignment.consignment_id||'');o.trackingCode=j.consignment.tracking_code||'';
@@ -1174,9 +1176,4 @@ if($('pfShop'))$('pfShop').textContent=currentShop||'-';
 function enableBrowserNotif(){try{if(!('Notification' in window)){alert('এই browser এ notification চলে না');return}Notification.requestPermission().then(p=>alert(p==='granted'?'✅ চালু! App খোলা থাকলে খবর পাবেন':'❌ বন্ধ থাকলো'))}catch(e){alert('হয়নি')}}
 function openImg(src){if(!src)return;const v=$('imgView');if(!v)return;$('imgBig').src=src;v.style.display='flex'}
 function closeImg(){const v=$('imgView');if(!v)return;v.style.display='none';$('imgBig').removeAttribute('src')}
-window.addEventListener('pagehide',function(){try{if(localStorage.getItem('remember_me')!=='1'&&sbClient)sbClient.auth.signOut()}catch(e){}});
-setTimeout(()=>{try{bootAuth()}catch(e){}},800);
-document.addEventListener('wheel',function(){const a=document.activeElement;if(a&&a.type==='number')a.blur()},{passive:true});
-</script>
-</body>
-</html>
+window.addEventListener('pagehide',function(){try{if(localStorage.getItem('remember_me')!=='1
