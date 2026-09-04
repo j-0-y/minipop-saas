@@ -306,6 +306,8 @@ small.mut{color:var(--muted)}
 <select id="oVar"></select>
 <div class="flex2"><input id="oQty" type="number" value="1"><button class="btn-small btn btn-blue" onclick="addItemToOrder()">+ যোগ</button></div>
 <div id="oItems"></div>
+<div class="row space" style="margin-top:6px"><small class="mut" id="oItemsTotal">Items total: ৳0</small></div>
+<div><small style="font-size:12px;font-weight:700">💰 COD ৳ (customer দিবে — Steadfast এ যাবে)</small><input id="oCod" type="number" placeholder="auto = items total" oninput="oCodManual=true"></div>
 </div>
 <textarea id="oNote" rows="1" placeholder="নোট"></textarea>
 <button class="btn" onclick="saveOrder()">✅ অর্ডার সেভ (স্টক অটো কমবে)</button>
@@ -315,6 +317,7 @@ small.mut{color:var(--muted)}
 let DB={products:[],orders:[],moves:[]};
 let filterStatus='';
 let tempItems=[];
+let oCodManual=false;
 let editingId=null;
 const $=id=>document.getElementById(id);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -400,7 +403,7 @@ $('stockList').innerHTML=list.map(p=>`<div class="card"><div class="row space"><
 }
 function delProduct(id){if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক ডিলিট করতে পারে');return}if(!confirm('ডিলিট করবেন?'))return;DB.products=DB.products.filter(p=>p.id!==id);save();renderAll()}
 function openOrderModal(){
-tempItems=[];renderTempItems();
+tempItems=[];oCodManual=false;renderTempItems();if($('oCod'))$('oCod').value='';
 const ps=$('oProd');ps.innerHTML=DB.products.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
 const upd=()=>{const p=DB.products.find(x=>x.id===ps.value);$('oVar').innerHTML=p?p.variants.map(v=>`<option value="${v.id}">${v.size} ${v.color} (${v.qty} pcs)</option>`).join(''):''};
 ps.onchange=upd;upd();openModal('mOrder');
@@ -412,14 +415,15 @@ if(v.qty<q){alert(`স্টকে মাত্র ${v.qty} pcs আছে (${v.s
 tempItems.push({productId:p.id,variantId:v.id,productName:p.name,variantLabel:v.size+' '+(v.color||''),qty:q,price:p.sell,buy:p.buy||0});
 renderTempItems();
 }
-function renderTempItems(){$('oItems').innerHTML=tempItems.map((t,i)=>`<div class="order-item">${t.productName} [${t.variantLabel}] x ${t.qty} = ৳${t.qty*t.price} <button onclick="tempItems.splice(${i},1);renderTempItems()">✕</button></div>`).join('')||'<small class="mut">এখনো কিছু যোগ হয়নি</small>'}
+function renderTempItems(){$('oItems').innerHTML=tempItems.map((t,i)=>`<div class="order-item">${t.productName} [${t.variantLabel}] x ${t.qty} = ৳${t.qty*t.price} <button onclick="tempItems.splice(${i},1);renderTempItems()">✕</button></div>`).join('')||'<small class="mut">এখনো কিছু যোগ হয়নি</small>';const t=tempItems.reduce((a,x)=>a+x.qty*x.price,0);if($('oItemsTotal'))$('oItemsTotal').textContent='Items total: ৳'+t;if($('oCod')&&!oCodManual)$('oCod').value=t||'';}
 function saveOrder(){
 const name=$('oName').value.trim(),phone=$('oPhone').value.trim(),addr=$('oAddr').value.trim();
 if(!name||!phone||!addr){alert('নাম, ফোন, ঠিকানা দিন');return}
 if(!tempItems.length){alert('অন্তত ১টা ড্রেস যোগ করুন');return}
 for(const t of tempItems){const p=DB.products.find(x=>x.id===t.productId);const v=p.variants.find(x=>x.id===t.variantId);if(v.qty<t.qty){alert(`স্টক শেষ: ${t.productName} (${t.variantLabel}) মাত্র ${v.qty} pcs`);return}}
 let total=0;for(const t of tempItems){const p=DB.products.find(x=>x.id===t.productId);const v=p.variants.find(x=>x.id===t.variantId);v.qty-=t.qty;total+=t.qty*t.price}
-const o={id:'OD-'+Date.now().toString().slice(-6),ts:Date.now(),date:today(),customer:name,phone,address:addr,items:[...tempItems],total,steadfastId:$('oStead').value.trim(),status:'Pending',payment:$('oPay').value,note:$('oNote').value};
+const cod=+$('oCod').value||total;
+const o={id:'OD-'+Date.now().toString().slice(-6),ts:Date.now(),date:today(),customer:name,phone,address:addr,items:[...tempItems],total,cod,steadfastId:$('oStead').value.trim(),status:'Pending',payment:$('oPay').value,note:$('oNote').value};
 DB.orders.unshift(o);
 DB.moves.unshift({id:uid(),date:today(),text:`🧾 অর্ডার ${o.id}: ${name} (${phone}) — ${tempItems.length} আইটেম, ৳${total}`});
 save();closeModal('mOrder');renderAll();go('orders');$('oName').value='';$('oPhone').value='';$('oAddr').value='';$('oStead').value='';alert(`✅ অর্ডার ${o.id} সেভ! স্টক কমে গেছে।`);
@@ -431,6 +435,7 @@ if(filterStatus)list=list.filter(o=>o.status===filterStatus);
 $('orderList').innerHTML=list.map(o=>`<div class="card"><div class="row space"><div><b>${o.id}</b> • ${o.date}<br><b>${o.customer}</b> 📞 ${o.phone}<br><small>${o.address}</small></div><span class="status st-${o.status}">${bnStatus(o.status)}</span></div>
 <div style="margin:6px 0">${o.items.map(i=>`• ${i.productName} [${i.variantLabel}] x ${i.qty}<br>`).join('')}</div>
 <div class="row space"><b>মোট: ৳${o.total}</b><small>${o.payment}</small></div>
+<div style="margin-top:4px"><small>💰 COD ৳ (Steadfast এ যাবে): </small><input type="number" value="${codOf(o)}" style="width:110px;display:inline-block;padding:6px" onchange="setCod('${o.id}',this.value)"></div>
 <div><small class="mut">Invoice: <b>${o.id}</b> (parcel pathale auto jabe, haate likhte hobe na)</small></div>
 ${o.steadfastId?`<div>🚚 Consignment: <b>${o.steadfastId}</b> ${o.trackingCode?`• Tracking: <b>${o.trackingCode}</b>`:''} <a href="https://steadfast.com.bd/t/${o.trackingCode||o.steadfastId}" target="_blank">Track ↗</a></div>`:'<small class="mut">Steadfast এ এখনো পাঠাননি</small>'}
 ${o.liveStatus?`<div class="live-status">📡 Live: <b>${o.liveStatus}</b> ${o.liveUpdate?`<small>(${o.liveUpdate})</small>`:''}</div>`:''}
@@ -450,6 +455,8 @@ const old=o.status;o.status=st;
 if((st==='Cancelled'||st==='Returned')&&old!=='Cancelled'&&old!=='Returned'){for(const t of o.items){const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=t.qty}}DB.moves.unshift({id:uid(),date:today(),text:`↩️ ${id} ${bnStatus(st)} — স্টক ফেরত`})}
 save();renderAll();
 }
+function codOf(o){return (o.cod!=null&&o.cod!=='')?+o.cod:(+o.total||0)}
+function setCod(id,val){const o=DB.orders.find(x=>x.id===id);if(!o)return;const v=parseInt(val);if(!(v>0)){alert('সঠিক টাকা দিন');renderAll();return}o.cod=v;DB.moves.unshift({id:uid(),date:today(),text:`💰 COD বদল ${id}: ৳${v}`});save();renderAll()}
 function setStead(id,val){const o=DB.orders.find(x=>x.id===id);o.steadfastId=val.trim();if(val.trim()&&o.status==='Pending')o.status='Packed';save();renderAll()}
 function delOrder(id){if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক ডিলিট করতে পারে');return}if(!confirm('ডিলিট করলে স্টক ফেরত আসবে। Sure?'))return;const o=DB.orders.find(x=>x.id===id);if(o&&(o.status!=='Cancelled'&&o.status!=='Returned')){for(const t of o.items){const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=t.qty}}}DB.orders=DB.orders.filter(x=>x.id!==id);save();renderAll()}
 function renderHist(){$('histList').innerHTML=DB.moves.slice(0,100).map(m=>`• ${m.date} — ${m.text}`).join('<br>')}
@@ -482,7 +489,7 @@ for(const u of urls){
 try{
 const headers={'Content-Type':'application/json'};
 if(u.startsWith('http')){headers['Api-Key']=c.key;headers['Secret-Key']=c.secret}
-const r=await fetch(u,{method:method||'GET',headers,body:body?JSON.stringify(body):undefined});
+const r=await fetch(u,{method:method||'GET',headers,body:body?JSON.stringify(body):undefined,cache:'no-store'});
 const j=await r.json().catch(()=>({}));
 if(r.ok||j.status===200)return j;
 lastErr=JSON.stringify(j).slice(0,200);
@@ -517,8 +524,8 @@ renderAll();
 async function createSteadfastOrder(orderId){
 const o=DB.orders.find(x=>x.id===orderId);if(!o)return;
 if(o.steadfastId&&!confirm('এই অর্ডার আগেই Steadfast এ গেছে ('+o.steadfastId+'). আবার পাঠাবেন?'))return;
-const body={invoice:o.id,recipient_name:o.customer,recipient_phone:o.phone,recipient_address:o.address,cod_amount:o.total,note:(o.note||'')+' '+(o.items.map(i=>i.productName+' x'+i.qty).join(', ')).slice(0,400)};
-if(!confirm(`Steadfast এ পাঠাবেন?\nInvoice: ${o.id}\n${o.customer}, ${o.phone}\nমাল: ${o.items.map(i=>i.productName+' x'+i.qty).join(', ')}\nCOD ৳${o.total}`))return;
+const body={invoice:o.id,recipient_name:o.customer,recipient_phone:o.phone,recipient_address:o.address,cod_amount:codOf(o),note:(o.note||'')+' '+(o.items.map(i=>i.productName+' x'+i.qty).join(', ')).slice(0,400)};
+if(!confirm(`Steadfast এ পাঠাবেন?\nInvoice: ${o.id}\n${o.customer}, ${o.phone}\nমাল: ${o.items.map(i=>i.productName+' x'+i.qty).join(', ')}\nCOD ৳${codOf(o)}`))return;
 const j=await steadApi('/create_order','POST',body);
 if(j&&j.consignment){
 o.steadfastId=String(j.consignment.consignment_id||'');o.trackingCode=j.consignment.tracking_code||'';
@@ -531,7 +538,7 @@ async function bulkSendPending(){
 const list=DB.orders.filter(o=>!o.steadfastId&&(o.status==='Pending'||o.status==='Packed'));
 if(!list.length){alert('পাঠানোর মতো Pending অর্ডার নেই');return}
 if(!confirm(`${list.length}টা অর্ডার একসাথে Steadfast এ পাঠাবেন?`))return;
-const data=list.map(o=>({invoice:o.id,recipient_name:o.customer,recipient_phone:o.phone,recipient_address:o.address,cod_amount:o.total,note:((o.note||'')+' '+o.items.map(i=>i.productName+' x'+i.qty).join(', ')).slice(0,480)}));
+const data=list.map(o=>({invoice:o.id,recipient_name:o.customer,recipient_phone:o.phone,recipient_address:o.address,cod_amount:codOf(o),note:((o.note||'')+' '+o.items.map(i=>i.productName+' x'+i.qty).join(', ')).slice(0,480)}));
 const j=await steadApi('/create_order/bulk-order','POST',{data});
 if(!j){return}
 const rows=j.data||j.consignments||[];
@@ -575,7 +582,7 @@ function copyReplyByIndex(i){copyText(lastReplies[i]||'')}
 function copyText(t){navigator.clipboard.writeText(t).then(()=>alert('✅ কপি হয়েছে! Messenger এ পেস্ট করুন')).catch(()=>{prompt('কপি করুন:',t)})}
 function copyOrderReply(orderId){
 const o=DB.orders.find(x=>x.id===orderId);if(!o)return;
-const t=`Ji ${o.customer}, apnar order ${o.id} confirm ✅\n${o.items.map(i=>`• ${i.productName} [${i.variantLabel}] x ${i.qty}`).join('\n')}\nমোট: ৳${o.total} (${o.payment})\n${o.steadfastId?`Steadfast tracking: ${o.trackingCode||o.steadfastId} → https://steadfast.com.bd/t/${o.trackingCode||o.steadfastId}`:'Khub shighroi courier e pathano hobe 🚚'}`;
+const t=`Ji ${o.customer}, apnar order ${o.id} confirm ✅\n${o.items.map(i=>`• ${i.productName} [${i.variantLabel}] x ${i.qty}`).join('\n')}\nমোট: ৳${codOf(o)} (${o.payment})\n${o.steadfastId?`Steadfast tracking: ${o.trackingCode||o.steadfastId} → https://steadfast.com.bd/t/${o.trackingCode||o.steadfastId}`:'Khub shighroi courier e pathano hobe 🚚'}`;
 copyText(t);
 }
 function exportBotStock(){
@@ -597,7 +604,7 @@ function renderReports(){
 if(!$('rSales'))return;
 const list=DB.orders.filter(o=>o.status!=='Cancelled'&&o.status!=='Returned'&&(repRange==='all'?true:o.ts)&&inRange(o.ts));
 let rev=0,cogs=0,chg=0;const byDay={};
-list.forEach(o=>{rev+=o.total||0;chg+=o.charge||0;(o.items||[]).forEach(it=>{cogs+=(buyOf(it)||0)*(it.qty||0)});
+list.forEach(o=>{rev+=codOf(o);chg+=o.charge||0;(o.items||[]).forEach(it=>{cogs+=(buyOf(it)||0)*(it.qty||0)});
 const k=o.ts?new Date(o.ts).toLocaleDateString('bn-BD'):(o.date||'?');
 byDay[k]=byDay[k]||{n:0,t:0};byDay[k].n++;byDay[k].t+=o.total||0});
 const ads=(DB.ads||[]).filter(a=>inRange(a.ts));
