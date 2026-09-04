@@ -137,12 +137,13 @@ small.mut{color:var(--muted)}
 <button class="btn" onclick="openOrderModal()">➕ নতুন অর্ডার (Facebook মেসেজ থেকে)</button>
 <button class="btn btn-green" onclick="bulkSendPending()">📦 সব Pending একসাথে Steadfast এ পাঠান (Bulk — 30+ অর্ডারে কাজের)</button>
 <div style="display:flex;gap:6px;margin:8px 0;flex-wrap:wrap" id="statusFilter">
-<button class="btn-small btn btn-gray" onclick="filterStatus='' ;renderOrders()">সব</button>
-<button class="btn-small btn btn-gray" onclick="filterStatus='Pending';renderOrders()">Pending</button>
-<button class="btn-small btn btn-gray" onclick="filterStatus='Packed';renderOrders()">Packed</button>
-<button class="btn-small btn btn-gray" onclick="filterStatus='Shipped';renderOrders()">Steadfast 🚚</button>
-<button class="btn-small btn btn-gray" onclick="filterStatus='Delivered';renderOrders()">Delivered</button>
+<button class="btn-small btn btn-gray" data-f="" onclick="setFStatus('')">সব</button>
+<button class="btn-small btn btn-gray" data-f="Pending" onclick="setFStatus('Pending')">Pending</button>
+<button class="btn-small btn btn-gray" data-f="Packed" onclick="setFStatus('Packed')">Packed</button>
+<button class="btn-small btn btn-gray" data-f="Shipped" onclick="setFStatus('Shipped')">Steadfast 🚚</button>
+<button class="btn-small btn btn-gray" data-f="Delivered" onclick="setFStatus('Delivered')">Delivered</button>
 </div>
+<div id="orderCount" style="font-size:12px;color:#888;margin:2px 0"></div>
 <div id="orderList"></div>
 </div>
 
@@ -246,6 +247,10 @@ small.mut{color:var(--muted)}
 <div class="card">
 <h3>📜 স্টক হিস্ট্রি (কে কখন কি করল)</h3>
 <div id="histList" style="font-size:13px;max-height:300px;overflow:auto"></div>
+<div class="card" style="background:#fff8f1;margin-top:8px">
+<h3 style="font-size:14px">🗑️ Trash — ডিলিট হওয়া অর্ডার ফেরত আনুন</h3>
+<div id="trashList" style="font-size:13px"></div>
+</div>
 <button class="btn-small btn btn-red" onclick="if(confirm('সব ডাটা মুছে ডেমো আনবেন?')){localStorage.clear();location.reload()}">Reset / ডেমো ফেরান</button>
 </div>
 <div class="card">
@@ -379,6 +384,9 @@ small.mut{color:var(--muted)}
 <script>
 let DB={products:[],orders:[],moves:[]};
 let filterStatus='';
+function setFStatus(v){filterStatus=v;renderOrders()}
+function clearOrderFilter(){filterStatus='';if($('qOrder'))$('qOrder').value='';renderOrders()}
+function paintOrderFilter(){try{document.querySelectorAll('#statusFilter button').forEach(b=>{const on=b.dataset.f===filterStatus;b.style.border=on?'2px solid var(--pink)':'';b.style.fontWeight=on?'800':''})}catch(e){}}
 let tempItems=[];
 let oCodManual=false;
 let editingOrderId=null,origItems=null;
@@ -386,14 +394,14 @@ let editingId=null;
 const $=id=>document.getElementById(id);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>new Date().toLocaleString('bn-BD',{dateStyle:'medium',timeStyle:'short'});
-function load(){try{const s=localStorage.getItem('baby_stock_v1');if(s){DB=JSON.parse(s);DB.products=DB.products||[];DB.orders=DB.orders||[];DB.moves=DB.moves||[];DB.ads=DB.ads||[];DB.notifs=DB.notifs||[];DB.settings=DB.settings||{pin:''};return}}catch(e){} seed()}
+function load(){try{const s=localStorage.getItem('baby_stock_v1');if(s){DB=JSON.parse(s);DB.products=DB.products||[];DB.orders=DB.orders||[];DB.moves=DB.moves||[];DB.ads=DB.ads||[];DB.notifs=DB.notifs||[];DB.deleted=DB.deleted||[];DB.settings=DB.settings||{pin:''};return}}catch(e){} seed()}
 function save(){try{localStorage.setItem('baby_stock_v1',JSON.stringify(DB))}catch(e){alert('⚠️ ফোন মেমরি full! ছবি কম/ছোট দিন বা পুরানো ছবি বাদ দিন। (Cloud login থাকলে data cloud এ safe আছে)')}try{if(typeof pushCloud==='function')pushCloud()}catch(e){}}
 function seed(){
 DB.products=[
 {id:'p1',name:'বেবি ফ্রক - ফুল প্রিন্ট',code:'FRK-01',cat:'ফ্রক',buy:280,sell:450,low:5,variants:[{id:'v11',size:'0-6M',color:'গোলাপি',qty:12},{id:'v12',size:'6-12M',color:'গোলাপি',qty:4},{id:'v13',size:'1-2Y',color:'হলুদ',qty:8}]},
 {id:'p2',name:'বেবি পাঞ্জাবি সেট',code:'PNJ-05',cat:'পাঞ্জাবি',buy:350,sell:650,low:5,variants:[{id:'v21',size:'1Y',color:'সাদা',qty:15},{id:'v22',size:'2Y',color:'সাদা',qty:3}]},
 {id:'p3',name:'রম্পার - ভালুক',code:'ROM-02',cat:'রম্পার',buy:220,sell:380,low:5,variants:[{id:'v31',size:'0-3M',color:'নীল',qty:20},{id:'v32',size:'3-6M',color:'নীল',qty:2}]}];
-DB.orders=[];DB.ads=[];DB.notifs=[];DB.settings={pin:''};DB.moves=[{id:uid(),date:today(),text:'সিস্টেম চালু হলো 🎉'}];save();
+DB.orders=[];DB.ads=[];DB.notifs=[];DB.deleted=[];DB.settings={pin:''};DB.moves=[{id:uid(),date:today(),text:'সিস্টেম চালু হলো 🎉'}];save();
 }
 function totalQty(p){return p.variants.reduce((a,v)=>a+v.qty,0)}
 function isLow(p){return p.variants.some(v=>v.qty<=p.low)}
@@ -489,7 +497,7 @@ $('stockList').innerHTML=list.map(p=>`<div class="card"><div class="row space" s
 <table class="variant-table"><tr><th>Size</th><th>Color</th><th>Stock</th></tr>${p.variants.map(v=>`<tr><td>${v.size}</td><td>${v.color}</td><td class="${v.qty<=p.low?'low':'ok'}">${v.qty} pcs${(()=>{const q=incomingOf(p.id,v.id);return q?` <small style="color:var(--blue)">(+${q})</small>`:''})()} ${v.qty<=p.low?'⚠️':''}</td></tr>`).join('')}</table>
 <small>মোট: <b>${totalQty(p)}</b> pcs</small></div>`).join('')||'<p style="text-align:center;color:#888">কিছু পাওয়া যায়নি</p>';
 }
-function delProduct(id){if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক ডিলিট করতে পারে');return}if(!confirm('ডিলিট করবেন?'))return;DB.products=DB.products.filter(p=>p.id!==id);save();renderAll()}
+function delProduct(id){if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক ডিলিট করতে পারে');return}if(!confirm('ডিলিট করবেন?'))return;const gone=DB.products.find(p=>p.id===id);DB.products=DB.products.filter(p=>p.id!==id);tomb('p',id,gone);save();renderAll()}
 function openOrderModal(){
 tempItems=[];oCodManual=false;editingOrderId=null;origItems=null;
 $('mOrderTitle').textContent='🧾 নতুন অর্ডার (Facebook)';$('saveOrderBtn').textContent='✅ অর্ডার সেভ (স্টক অটো কমবে)';
@@ -564,7 +572,7 @@ let total=0;for(const t of tempItems){const p=DB.products.find(x=>x.id===t.produ
 const cod=+$('oCod').value||total;
 const zval=$('oZone')?$('oZone').value:'outside',zt=shipTable()[zval];
 if(editing){
-editing.customer=name;editing.phone=phone;editing.address=addr;editing.payment=$('oPay').value;editing.note=$('oNote').value;editing.steadfastId=$('oStead').value.trim();editing.items=[...tempItems];editing.total=total;editing.cod=cod;editing.zone=zval;editing.dcost=zt.cost;editing.dcharge=zt.fee;
+editing.customer=name;editing.phone=phone;editing.address=addr;editing.payment=$('oPay').value;const oldNote=(editing.note||'').trim();editing.note=$('oNote').value;editing.steadfastId=$('oStead').value.trim();editing.items=[...tempItems];editing.total=total;editing.cod=cod;editing.zone=zval;editing.dcost=zt.cost;editing.dcharge=zt.fee;const newNote=(editing.note||'').trim();if(newNote!==oldNote)notify('📝 Note update',editing.id+' • '+editing.customer+': '+(newNote.slice(0,140)||'(মুছে ফেলা হয়েছে)'));
 DB.moves.unshift({id:uid(),date:today(),text:`✏️ অর্ডার এডিট ${editing.id}: ${name} — মোট ৳${total}, COD ৳${cod}`});
 const cid=editing.steadfastId;editingOrderId=null;origItems=null;
 save();closeModal('mOrder');renderAll();go('orders');
@@ -600,9 +608,11 @@ ${(o.incoming&&o.incoming.length)?`<div class="live-status">📦 ফেরত �
 <button class="btn-small btn btn-blue" onclick="trackLive('${o.id}')">🔄 Live Track</button>
 <button class="btn-small btn btn-green" onclick="createSteadfastOrder('${o.id}')">📦 API দিয়ে পাঠান</button>
 </div>
+${o.steadfastId?`<div style="margin-top:6px"><button class="btn-small btn btn-orange" onclick="returnRequest('${o.id}')">↩️ Steadfast e return request</button> <small class="mut">(parcel cancel/ferot er jonno)</small></div>`:''}
 ${(typeof isStaff==='function'&&isStaff())?'':'<button class="btn-small btn btn-blue" onclick="editOrder(\''+o.id+'\')">✏️ এডিট</button>'}<button class="btn-small btn btn-gray" onclick="copyOrderReply('${o.id}')">💬 কাস্টমার রিপ্লাই কপি</button>
 ${(typeof isStaff==='function'&&isStaff())?'':'<button class="btn-small btn btn-red" onclick="delOrder(\''+o.id+'\')">🗑️ ডিলিট</button>'}
-</div>`).join('')||'<p style="text-align:center;color:#888">কোনো অর্ডার নেই। Facebook মেসেজ পেলেই এখানে যোগ করুন।</p>';
+</div>`).join('')||'<p style="text-align:center;color:#888">কোনো অর্ডার নেই। নিচে count দেখুন — filter/search এ লুকিয়ে থাকতে পারে।</p>';
+try{paintOrderFilter();const qc=($('qOrder').value||'').trim();$('orderCount').innerHTML=`👁️ ${list.length}/${DB.orders.length}টা দেখাচ্ছে${filterStatus?` • <b>${bnStatus(filterStatus)}</b>`:''}${qc?` • "${qc}"`:''}${(filterStatus||qc)?` <button class="btn-small btn btn-gray" onclick="clearOrderFilter()">✕ clear</button>`:''}`}catch(e){}
 }
 function bnStatus(s){return {Pending:'পেন্ডিং',Packed:'প্যাকড',Shipped:'স্টেডফাস্টে 🚚',Delivered:'ডেলিভারড ✅',Cancelled:'ক্যানসেল',Returned:'রিটার্ন'}[s]||s}
 function setStatus(id,st){
@@ -617,20 +627,22 @@ function incomingOf(pid,vid){let n=0;(DB.orders||[]).forEach(o=>{(o.incoming||[]
 function cancelStock(o,fromWebhook){
 if(!o||o.status==='Cancelled'||o.status==='Returned')return;
 if(!o.steadfastId){restoreStock(o);o.status='Cancelled';DB.moves.unshift({id:uid(),date:today(),text:`↩️ ক্যানসেল ${o.id} — স্টক ফেরত (parcel হয়নি)`});}
-else{o.incoming=JSON.parse(JSON.stringify(o.items||[]));o.status='Cancelled';const n=incomingQty(o);DB.moves.unshift({id:uid(),date:today(),text:`↩️ ক্যানসেল ${o.id} — ফেরত আসছে (+${n})${fromWebhook?' (auto)':''}`});notify('⚠️ ক্যানসেল',o.id+': '+n+' pcs ফেরত আসছে');}
+else{o.incoming=JSON.parse(JSON.stringify(o.items||[]));o.status='Cancelled';const n=incomingQty(o);DB.moves.unshift({id:uid(),date:today(),text:`↩️ ক্যানসেল ${o.id} — ফেরত আসছে (+${n})${fromWebhook?' (auto)':''}`});notify('⚠️ ক্যানসেল',o.id+' • '+o.customer+' '+o.phone+' — '+n+' pcs ফেরত আসছে');}
 }
 function receiveReturn(o){
 if(!o)return;
 const inc=o.incoming||[];
-if(inc.length){inc.forEach(t=>{const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=+t.qty||0}});const n=incomingQty(o);o.incoming=[];o.status='Returned';DB.moves.unshift({id:uid(),date:today(),text:`📥 রিটার্ন হাতে পেলেন ${o.id} (+${n} pcs stock এ)`});notify('📥 রিটার্ন হাতে পেয়েছেন',o.id+': +'+n+' pcs stock এ যোগ');}
+if(inc.length){inc.forEach(t=>{const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=+t.qty||0}});const n=incomingQty(o);o.incoming=[];o.status='Returned';DB.moves.unshift({id:uid(),date:today(),text:`📥 রিটার্ন হাতে পেলেন ${o.id} (+${n} pcs stock এ)`});notify('📥 রিটার্ন হাতে পেয়েছেন',o.id+' • '+o.customer+' '+o.phone+': +'+n+' pcs stock এ যোগ');}
 else{if(!o.steadfastId)restoreStock(o);o.status='Returned';DB.moves.unshift({id:uid(),date:today(),text:`↩️ রিটার্ন ${o.id}`});}
 save();renderAll();
 }
 function codOf(o){return (o.cod!=null&&o.cod!=='')?+o.cod:(+o.total||0)}
 function setCod(id,val){const o=DB.orders.find(x=>x.id===id);if(!o)return;const v=parseInt(val);if(!(v>0)){alert('সঠিক টাকা দিন');renderAll();return}o.cod=v;DB.moves.unshift({id:uid(),date:today(),text:`💰 COD বদল ${id}: ৳${v}`});save();renderAll()}
 function setStead(id,val){const o=DB.orders.find(x=>x.id===id);o.steadfastId=val.trim();if(val.trim()&&o.status==='Pending')o.status='Packed';save();renderAll()}
-function delOrder(id){if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক ডিলিট করতে পারে');return}if(!confirm('ডিলিট করলে স্টক ফেরত আসবে। Sure?'))return;const o=DB.orders.find(x=>x.id===id);if(o&&(o.status!=='Cancelled'&&o.status!=='Returned')){restoreStock(o);(o.incoming||[]).forEach(t=>{const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=+t.qty||0}})}DB.orders=DB.orders.filter(x=>x.id!==id);save();renderAll()}
-function renderHist(){$('histList').innerHTML=DB.moves.slice(0,100).map(m=>`• ${m.date} — ${m.text}`).join('<br>')}
+function delOrder(id){if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক ডিলিট করতে পারে');return}if(!confirm('ডিলিট করলে স্টক ফেরত আসবে। Sure?\n⚠️ Steadfast parcel auto-cancel হবে NA — dashboard/↩️return-request থেকে cancel করুন!'))return;const o=DB.orders.find(x=>x.id===id);if(o&&(o.status!=='Cancelled'&&o.status!=='Returned')){restoreStock(o);(o.incoming||[]).forEach(t=>{const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=+t.qty||0}})}if(o)tomb('o',id,JSON.parse(JSON.stringify(o)));DB.orders=DB.orders.filter(x=>x.id!==id);save();renderAll()}
+function renderHist(){$('histList').innerHTML=DB.moves.slice(0,100).map(m=>`• ${m.date} — ${m.text}`).join('<br>');renderTrash()}
+function renderTrash(){const box=$('trashList');if(!box)return;const items=(DB.deleted||[]).filter(t=>t.kind==='o'&&t.snap);box.innerHTML=items.slice(-20).reverse().map(t=>`<div class="order-item">🧾 <b>${t.snap.id}</b> — ${t.snap.customer||''} (৳${codOf(t.snap)}) ${DB.orders.some(o=>o.id===t.id)?'<small>✅ ফিরেছে</small>':`<button class="btn-small btn btn-green" onclick="restoreTrash('${t.id}')">↩️ ফেরত আনুন</button>`}</div>`).join('')||'<small class="mut">Trash খালি — কিছু হারালে এখানে পাবেন</small>'}
+function restoreTrash(id){const t=(DB.deleted||[]).find(x=>x.kind==='o'&&x.id===id);if(!t||!t.snap){alert('পাওয়া যায়নি');return}if(DB.orders.some(o=>o.id===id)){alert('এটা already আছে');return}DB.orders.unshift(JSON.parse(JSON.stringify(t.snap)));DB.moves.unshift({id:uid(),date:today(),text:`♻️ Trash থেকে ফেরত: ${id} (stock haate miliye nin)`});save();renderAll();alert('✅ ফেরত এসেছে! Stock টা মিলিয়ে নিন (ডাবল কাটা/বাড়া থাকতে পারে)।')}
 function exportJSON(){const blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='baby-stock-'+new Date().toISOString().slice(0,10)+'.json';a.click()}
 function importJSON(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{DB=JSON.parse(r.result);save();renderAll();alert('✅ লোড হয়েছে!')}catch(err){alert('ফাইল ঠিক নেই')}};r.readAsText(f)}
 function exportCSV(){let csv='Product,Code,Size,Color,Qty,Sell\n';DB.products.forEach(p=>p.variants.forEach(v=>{csv+=`"${p.name}","${p.code}","${v.size}","${v.color}",${v.qty},${p.sell}\n`}));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='stock.csv';a.click()}
@@ -677,6 +689,14 @@ $('sfBalance').textContent='চেক হচ্ছে...';
 const j=await steadApi('/get_balance','GET');
 if(j)$('sfBalance').innerHTML='💰 ব্যালেন্স: <b>'+(j.current_balance??j.balance??JSON.stringify(j).slice(0,200))+'</b>';
 }
+async function returnRequest(id){
+const o=DB.orders.find(x=>x.id===id);if(!o||!o.steadfastId){alert('আগে Consignment ID থাকতে হবে');return}
+const reason=prompt('Return reason (Steadfast e jabe):',o.note||'Customer return')||'';
+if(!confirm(`CID ${o.steadfastId} এর return request পাঠাবেন?`))return;
+const j=await steadApi('/create_return_request','POST',{consignment_id:o.steadfastId,reason});
+if(j&&(j.id||j.status)){DB.moves.unshift({id:uid(),date:today(),text:`↩️ Return request ${o.id} (CID ${o.steadfastId}) — Steadfast status: ${j.status||'পাঠানো'}`});save();renderAll();notify('↩️ Return request গেছে',o.id+' • '+o.customer);alert('✅ Return request পাঠানো হয়েছে!');}
+else alert('হয়নি — response: '+JSON.stringify(j||{}).slice(0,200));
+}
 async function trackLive(orderId){
 const o=DB.orders.find(x=>x.id===orderId);if(!o||!o.steadfastId){alert('আগে Consignment ID বসান');return}
 o.liveStatus='চেক হচ্ছে...';renderOrders();
@@ -709,7 +729,7 @@ if(j&&j.consignment){
 o.steadfastId=String(j.consignment.consignment_id||'');o.trackingCode=j.consignment.tracking_code||'';
 o.status='Shipped';o.liveStatus=j.consignment.status||'in_review';o.liveUpdate=today();
 DB.moves.unshift({id:uid(),date:today(),text:`📦 Auto parcel ${o.id} → CID ${o.steadfastId}`});
-save();renderAll();notify('📦 Parcel তৈরি ✅',o.id+' → Steadfast CID '+o.steadfastId);
+save();renderAll();notify('📦 Parcel তৈরি ✅',o.id+' • '+o.customer+' '+o.phone+' • COD ৳'+codOf(o)+' → CID '+o.steadfastId);
 return true;
 }
 DB.moves.unshift({id:uid(),date:today(),text:`⚠️ Auto parcel ব্যর্থ ${o.id} — সবুজ বাটনে পাঠান`});
@@ -726,7 +746,7 @@ if(j&&j.consignment){
 o.steadfastId=String(j.consignment.consignment_id||'');o.trackingCode=j.consignment.tracking_code||'';
 o.status='Shipped';o.liveStatus=j.consignment.status||'in_review';o.liveUpdate=today();
 DB.moves.unshift({id:uid(),date:today(),text:`📦 Steadfast parcel তৈরি ${o.id} → CID ${o.steadfastId}`});
-save();renderAll();notify('📦 Parcel তৈরি ✅',o.id+' → CID '+o.steadfastId);alert(`✅ পাঠানো হয়েছে! CID: ${o.steadfastId}\nTracking: ${o.trackingCode}`);
+save();renderAll();notify('📦 Parcel তৈরি ✅',o.id+' • '+o.customer+' • COD ৳'+codOf(o)+' → CID '+o.steadfastId);alert(`✅ পাঠানো হয়েছে! CID: ${o.steadfastId}\nTracking: ${o.trackingCode}`);
 }else if(j){alert('Response: '+JSON.stringify(j).slice(0,300))}
 }
 async function bulkSendPending(){
@@ -830,7 +850,7 @@ DB.ads.unshift({id:uid(),ts,label:new Date(ts).toLocaleDateString('bn-BD'),ch,am
 DB.moves.unshift({id:uid(),date:today(),text:`📢 এড খরচ: ${ch} ৳${amt}`});
 save();renderAll();$('adAmt').value='';alert('✅ এড খরচ যোগ হয়েছে');
 }
-function delAd(id){DB.ads=(DB.ads||[]).filter(a=>a.id!==id);if(editingAdId===id){editingAdId=null;$('addAdBtn').textContent='➕ এড খরচ যোগ'}save();renderAll()}
+function delAd(id){DB.ads=(DB.ads||[]).filter(a=>a.id!==id);tomb('a',id);if(editingAdId===id){editingAdId=null;$('addAdBtn').textContent='➕ এড খরচ যোগ'}save();renderAll()}
 function editAd(id){const a=(DB.ads||[]).find(x=>x.id===id);if(!a)return;editingAdId=id;$('adCh').value=a.ch;$('adAmt').value=a.amount;try{$('adDate').value=new Date(a.ts).toISOString().slice(0,10)}catch(e){}$('addAdBtn').textContent='💾 আপডেট করুন';window.scrollTo(0,0);alert('ফরমে বসেছে — বদলে 💾 আপডেট চাপুন')}
 /* ===== CLOUD SYNC — ২ ফোনে live (Supabase, free) ===== */
 let sbClient=null,sbChannel=null,lastPushTs=0,pushTimer=null;
@@ -869,18 +889,36 @@ if(!currentUser||!currentShop){await afterLogin(session.user);return true}
 return await startSync();
 }catch(e){setCloudStatus('❌ '+sbErrHint(e.message||e));return false}
 }
+/* Merge (2 phone overwrite-proof): union by id, remote wins per item, tombstone wins all */
+function tomb(kind,id,snap){DB.deleted=DB.deleted||[];DB.deleted=DB.deleted.filter(t=>!(t.kind===kind&&t.id===id));DB.deleted.push({kind,id,ts:Date.now(),snap:snap||null});DB.deleted=DB.deleted.slice(-200)}
+function mergeArr(local,remote,kind,tombSet){const m={};(local||[]).forEach(x=>{if(x&&x.id)m[x.id]=x});(remote||[]).forEach(x=>{if(x&&x.id)m[x.id]=x});return Object.values(m).filter(x=>!tombSet.has(kind+':'+x.id))}
+function mergeShopData(rem){
+if(!rem||!rem.products)return false;
+DB.products=DB.products||[];DB.orders=DB.orders||[];DB.moves=DB.moves||[];DB.ads=DB.ads||[];DB.notifs=DB.notifs||[];DB.deleted=DB.deleted||[];
+const all=(DB.deleted||[]).concat(rem.deleted||[]);
+const seen={};const merged=[];all.forEach(t=>{const k=t.kind+':'+t.id;if(!seen[k]){seen[k]=1;merged.push(t)}});
+DB.deleted=merged.slice(-200);
+const ts=new Set(DB.deleted.map(t=>t.kind+':'+t.id));
+DB.products=mergeArr(DB.products,rem.products,'p',ts);
+DB.orders=mergeArr(DB.orders,rem.orders,'o',ts);
+DB.moves=mergeArr(DB.moves,rem.moves,'m',ts).slice(0,120);
+DB.ads=mergeArr(DB.ads,rem.ads,'a',ts);
+DB.notifs=mergeArr(DB.notifs,rem.notifs,'n',ts).slice(0,60);
+if(rem.settings)DB.settings=Object.assign(DB.settings||{},rem.settings);
+return true;
+}
 async function startSync(){
 const shop=currentShop;if(!shop||!sbClient)return false;
 setCloudStatus('⏳ sync হচ্ছে...');
 if(sbChannel){try{sbClient.removeChannel(sbChannel)}catch(e){}sbChannel=null}
 const r=await sbClient.from('shops').select('data,updated_at,by_whom').eq('id',shop).maybeSingle();
 if(r.error)throw new Error(r.error.message);
-if(r.data&&r.data.data&&r.data.data.products){DB=r.data.data;DB.ads=DB.ads||[];DB.settings=DB.settings||{pin:''};try{localStorage.setItem('baby_stock_v1',JSON.stringify(DB))}catch(e){}lastPushTs=r.data.updated_at||0;renderAll()}
+if(r.data&&r.data.data&&r.data.data.products){mergeShopData(r.data.data);try{localStorage.setItem('baby_stock_v1',JSON.stringify(DB))}catch(e){}lastPushTs=r.data.updated_at||0;renderAll()}
 drainEvents(shop);
 sbChannel=sbClient.channel('shop-'+shop)
 .on('postgres_changes',{event:'UPDATE',schema:'public',table:'shops',filter:'id=eq.'+shop},p=>{
 const d=p.new||{};if((d.updated_at||0)<=lastPushTs)return;
-if(d.data&&d.data.products){DB=d.data;DB.ads=DB.ads||[];DB.settings=DB.settings||{pin:''};try{localStorage.setItem('baby_stock_v1',JSON.stringify(DB))}catch(e){}renderAll();setCloudStatus('☁️ live ✅ — '+(d.by_whom||'অন্য ফোন')+' আপডেট করেছে')}
+if(d.data&&d.data.products){const hadO=DB.orders.length,hadP=DB.products.length;mergeShopData(d.data);try{localStorage.setItem('baby_stock_v1',JSON.stringify(DB))}catch(e){}renderAll();const gotO=DB.orders.length,gotP=DB.products.length;setCloudStatus('☁️ live ✅ — '+(d.by_whom||'অন্য ফোন')+' আপডেট করেছে'+((gotO<hadO||gotP<hadP)?'':''))}
 })
 .on('postgres_changes',{event:'INSERT',schema:'public',table:'shop_events',filter:'shop_id=eq.'+shop},async p=>{
 try{applyEvent(p.new||{});await sbClient.from('shop_events').delete().eq('id',p.new.id);save();renderAll()}catch(e){}
@@ -904,7 +942,7 @@ const go=async()=>{
 try{
 const shop=currentShop;if(!shop||!sbClient)return;
 lastPushTs=Date.now();
-const payload={id:shop,data:{products:DB.products,orders:DB.orders,moves:(DB.moves||[]).slice(0,100),ads:(DB.ads||[]),notifs:(DB.notifs||[]).slice(0,60),settings:(DB.settings||{pin:''})},updated_at:lastPushTs,by_whom:deviceId};
+const payload={id:shop,data:{products:DB.products,orders:DB.orders,moves:(DB.moves||[]).slice(0,100),ads:(DB.ads||[]),notifs:(DB.notifs||[]).slice(0,60),deleted:(DB.deleted||[]).slice(-200),settings:(DB.settings||{pin:''})},updated_at:lastPushTs,by_whom:deviceId};
 if(currentRole==='owner')payload.owner_id=currentUser.id;
 const r=await sbClient.from('shops').upsert(payload);
 if(r.error)throw new Error(r.error.message);
@@ -924,6 +962,8 @@ save();renderAll();
 }
 function disconnectCloud(){try{if(sbChannel&&sbClient)sbClient.removeChannel(sbChannel)}catch(e){}sbChannel=null;sbClient=null;localStorage.removeItem('cloud_cfg');setCloudStatus('☁️ সংযোগ বন্ধ (শুধু এই ফোনে সেভ হচ্ছে)')}
 let evSeen={};
+function oSummary(o){const its=(o.items||[]).map(i=>`${i.productName} x${i.qty}`).join(', ').slice(0,120);return `${o.customer||''} • ${o.phone||''} • COD ৳${codOf(o)}${its?' • '+its:''}`}
+function riderTitle(msg){const m=String(msg||'');if(/rider|রাইডার/i.test(m))return '🛵 Rider note';if(/hold/i.test(m))return '⏸️ Hold';if(/return|রিটার্ন/i.test(m))return '↩️ Return update';return '💬 Steadfast update'}
 function applyEvent(e){
 if(!e)return;
 const cid=String(e.consignment_id||''),inv=String(e.invoice||'');
@@ -933,15 +973,17 @@ const st=String(e.status||'');
 const msg=String(e.tracking_message||e.message||'').replace(/</g,'&lt;').slice(0,200);
 const evKey=(e.ts||e.updated_at||'')+'|'+cid+'|'+st+'|'+msg;
 if(evSeen[evKey])return;evSeen[evKey]=1;
+const newMsg=!!(msg&&msg!==o.lastMsg);
 if(msg)o.lastMsg=msg;
 if(st)o.liveStatus=st;o.liveUpdate=today();
 if(e.delivery_charge!=null)o.charge=+e.delivery_charge||0;
 const s=st.toLowerCase();
 const already=(o.status==='Cancelled'||o.status==='Returned');
-if(s.includes('deliver')&&!s.includes('partial')&&o.status!=='Delivered'){o.status='Delivered';DB.moves.unshift({id:uid(),date:today(),text:`✅ ডেলিভারড ${o.id} (auto) — ৳${codOf(o)}`});notify('✅ ডেলিভারড',o.id+' • ৳'+codOf(o)+(msg?' • '+msg:''))}
+let quiet=false;
+if(s.includes('deliver')&&!s.includes('partial')&&o.status!=='Delivered'){o.status='Delivered';DB.moves.unshift({id:uid(),date:today(),text:`✅ ডেলিভারড ${o.id} (auto) — ৳${codOf(o)}`});notify('✅ ডেলিভারড',o.id+' • '+o.customer+' '+o.phone+' • ৳'+codOf(o)+(msg?' • '+msg:''));quiet=true}
 else if(!already&&(s.includes('cancel')||s.includes('return'))){cancelStock(o,true)}
 else if((o.status==='Pending'||o.status==='Packed')&&st){o.status='Shipped'}
-if(msg&&(e.notification_type==='tracking_update'||!st)){notify('💬 Steadfast update',o.id+': '+msg)}
+if(newMsg&&!quiet){notify(riderTitle(msg),o.id+': '+msg+'\n'+oSummary(o))}
 }
 function restoreStock(o){(o.items||[]).forEach(t=>{const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=t.qty}})}
 renderAll=function(){DB.settings=DB.settings||{pin:''};DB.settings.ship=Object.assign({inside:{cost:80,fee:80},sub:{cost:100,fee:100},outside:{cost:115,fee:130}},DB.settings.ship||{});DB.notifs=DB.notifs||[];_oldRenderAll();fillSteadCreds();try{fillSteadCloud()}catch(e){}fillCloudFields();applyRole();maybeLock();try{updateBell()}catch(e){}try{fillProfile()}catch(e){}try{renderReports()}catch(e){}if($('qReply')&&$('qReply').value)renderQuickReply($('qReply').value)};
@@ -1060,7 +1102,7 @@ return true;
 async function pushNow(){
 const shop=currentShop;if(!shop||!sbClient)return false;
 lastPushTs=Date.now();
-const payload={id:shop,data:{products:DB.products,orders:DB.orders,moves:(DB.moves||[]).slice(0,100),ads:(DB.ads||[]),notifs:(DB.notifs||[]).slice(0,60),settings:(DB.settings||{pin:''})},updated_at:lastPushTs,by_whom:deviceId};
+const payload={id:shop,data:{products:DB.products,orders:DB.orders,moves:(DB.moves||[]).slice(0,100),ads:(DB.ads||[]),notifs:(DB.notifs||[]).slice(0,60),deleted:(DB.deleted||[]).slice(-200),settings:(DB.settings||{pin:''})},updated_at:lastPushTs,by_whom:deviceId};
 if(currentRole==='owner'&&currentUser)payload.owner_id=currentUser.id;
 const r=await sbClient.from('shops').upsert(payload);
 if(r.error)throw new Error(r.error.message);
