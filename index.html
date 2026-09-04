@@ -76,6 +76,14 @@ small.mut{color:var(--muted)}
 <div class="stat alert"><div class="num" id="sLow">0</div><div class="lbl">⚠️ লো স্টক (শেষ হতে চলেছে)</div></div>
 <div class="stat"><div class="num" id="sPending">0</div><div class="lbl">📦 পেন্ডিং অর্ডার</div></div>
 </div>
+<div class="card" style="border:2px solid var(--pink)">
+<h3>⚡ দ্রুত কাজ (১ চাপে)</h3>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+<button class="btn" style="margin:0;padding:14px 4px" onclick="go('orders');openOrderModal()">🧾<br><small>নতুন অর্ডার</small></button>
+<button class="btn btn-green" style="margin:0;padding:14px 4px" onclick="go('stock');setTimeout(()=>$('qStock').focus(),300)">👗<br><small>স্টক দেখুন</small></button>
+<button class="btn btn-blue" style="margin:0;padding:14px 4px" onclick="go('reports')">📊<br><small>আজকের হিসাব</small></button>
+</div>
+</div>
 <div class="card">
 <h3>⚠️ কম স্টক আছে (আজই কিনতে হবে)</h3>
 <div id="lowList"><small class="mut">সব ঠিক আছে, কোনো লো স্টক নেই।</small></div>
@@ -111,6 +119,7 @@ small.mut{color:var(--muted)}
 <button class="btn btn-orange btn-small" onclick="openModal('mOut')">📤 স্টক আউট</button>
 </div>
 <label style="font-size:13px"><input type="checkbox" id="onlyLow" style="width:auto" onchange="renderStock()"> শুধু লো স্টক দেখান</label>
+<p style="font-size:12px;color:#888;margin:4px 0">👆 ছবি দেখে ড্রেস চিনুন • <b>✏️ এডিট</b>=নাম/দাম/ছবি বদলান • <b>📥 স্টক ইন</b>=নতুন মাল এলে • কার্ডে লাল ⚠️ মানে শেষ হতে চলেছে</p>
 <div id="stockList" style="margin-top:8px"></div>
 </div>
 
@@ -157,7 +166,7 @@ small.mut{color:var(--muted)}
 <input id="adAmt" type="number" placeholder="টাকা ৳">
 </div>
 <input id="adDate" type="date">
-<button class="btn btn-orange" onclick="addAd()">➕ এড খরচ যোগ</button>
+<button class="btn btn-orange" id="addAdBtn" onclick="addAd()">➕ এড খরচ যোগ</button>
 <div id="adList" style="margin-top:8px;font-size:13px"></div>
 </div>
 </div>
@@ -256,6 +265,15 @@ small.mut{color:var(--muted)}
 <h2 id="mProductTitle">➕ নতুন ডিজাইন যোগ করুন</h2>
 <input id="pName" placeholder="ড্রেসের নাম * যেমন: বেবি ফ্রক - ফুল">
 <input id="pCode" placeholder="কোড / SKU যেমন: FRK-01">
+<div class="row" style="gap:8px;margin:6px 0">
+<img id="pImgPrev" style="width:64px;height:64px;object-fit:cover;border-radius:10px;border:1px solid #e5c2cc;display:none">
+<div style="flex:1">
+<button class="btn-small btn btn-blue" onclick="document.getElementById('pImgFile').click()">📷 ছবি দিন</button>
+<button class="btn-small btn btn-gray" id="pImgDel" onclick="clearPImg()" style="display:none">ছবি বাদ</button>
+<br><small class="mut" id="pImgHint">ছবি থাকলে নাম মনে রাখতে হবে না!</small>
+</div>
+</div>
+<input type="file" id="pImgFile" accept="image/*" style="display:none" onchange="pickPImg(event)">
 <div class="flex2">
 <select id="pCat"><option>ফ্রক</option><option>পাঞ্জাবি</option><option>রম্পার</option><option>সেট</option><option>শীতের পোশাক</option><option>অন্যান্য</option></select>
 <input id="pLow" type="number" placeholder="লো লিমিট (যেমন 5)" value="5">
@@ -295,22 +313,23 @@ small.mut{color:var(--muted)}
 <!-- MODAL: Order -->
 <div class="modal-bg" id="mOrder"><div class="modal">
 <button class="close-x" onclick="closeModal('mOrder')">✕</button>
-<h2>🧾 নতুন অর্ডার (Facebook)</h2>
+<h2 id="mOrderTitle">🧾 নতুন অর্ডার (Facebook)</h2>
 <input id="oName" placeholder="কাস্টমার নাম *">
-<div class="flex2"><input id="oPhone" placeholder="ফোন * 01XXXXXXXXX"><input id="oPay" placeholder="পেমেন্ট: COD / bKash" value="COD"></div>
+<div class="flex2"><input id="oPhone" placeholder="ফোন * 01XXXXXXXXX"><select id="oPay"><option>COD</option><option>bKash</option><option>Nagad</option><option>Rocket</option><option>Bank</option><option>Advance+DUE</option></select></div>
 <textarea id="oAddr" rows="2" placeholder="ঠিকানা *"></textarea>
 <input id="oStead" placeholder="Steadfast Consignment ID (পরে বসালেও হবে)">
 <div class="card" style="background:#fdf2f5">
 <h3 style="font-size:14px">কোন ড্রেস নিল?</h3>
 <select id="oProd"></select>
 <select id="oVar"></select>
+<div id="oProdPrev"></div>
 <div class="flex2"><input id="oQty" type="number" value="1"><button class="btn-small btn btn-blue" onclick="addItemToOrder()">+ যোগ</button></div>
 <div id="oItems"></div>
 <div class="row space" style="margin-top:6px"><small class="mut" id="oItemsTotal">Items total: ৳0</small></div>
 <div><small style="font-size:12px;font-weight:700">💰 COD ৳ (customer দিবে — Steadfast এ যাবে)</small><input id="oCod" type="number" placeholder="auto = items total" oninput="oCodManual=true"></div>
 </div>
 <textarea id="oNote" rows="1" placeholder="নোট"></textarea>
-<button class="btn" onclick="saveOrder()">✅ অর্ডার সেভ (স্টক অটো কমবে)</button>
+<button class="btn" id="saveOrderBtn" onclick="saveOrder()">✅ অর্ডার সেভ (স্টক অটো কমবে)</button>
 </div></div>
 
 <script>
@@ -318,12 +337,13 @@ let DB={products:[],orders:[],moves:[]};
 let filterStatus='';
 let tempItems=[];
 let oCodManual=false;
+let editingOrderId=null,origItems=null;
 let editingId=null;
 const $=id=>document.getElementById(id);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const today=()=>new Date().toLocaleString('bn-BD',{dateStyle:'medium',timeStyle:'short'});
 function load(){try{const s=localStorage.getItem('baby_stock_v1');if(s){DB=JSON.parse(s);DB.products=DB.products||[];DB.orders=DB.orders||[];DB.moves=DB.moves||[];DB.ads=DB.ads||[];DB.settings=DB.settings||{pin:''};return}}catch(e){} seed()}
-function save(){localStorage.setItem('baby_stock_v1',JSON.stringify(DB));try{if(typeof pushCloud==='function')pushCloud()}catch(e){}}
+function save(){try{localStorage.setItem('baby_stock_v1',JSON.stringify(DB))}catch(e){alert('⚠️ ফোন মেমরি full! ছবি কম/ছোট দিন বা পুরানো ছবি বাদ দিন। (Cloud login থাকলে data cloud এ safe আছে)')}try{if(typeof pushCloud==='function')pushCloud()}catch(e){}}
 function seed(){
 DB.products=[
 {id:'p1',name:'বেবি ফ্রক - ফুল প্রিন্ট',code:'FRK-01',cat:'ফ্রক',buy:280,sell:450,low:5,variants:[{id:'v11',size:'0-6M',color:'গোলাপি',qty:12},{id:'v12',size:'6-12M',color:'গোলাপি',qty:4},{id:'v13',size:'1-2Y',color:'হলুদ',qty:8}]},
@@ -337,7 +357,7 @@ function go(n){if((n==='reports'||n==='more')&&typeof isStaff==='function'&&isSt
 function openModal(id){if(id==='mIn'||id==='mOut')fillStockSelects(id==='mIn'?'in':'out');$(id).classList.add('open')}
 function closeModal(id){$(id).classList.remove('open')}
 function addVarRow(size,color,qty,vid){const d=document.createElement('div');d.className='var-row';if(vid)d.dataset.vid=vid;d.innerHTML=`<input placeholder="Size" value="${size||''}"><input placeholder="Color" value="${color||''}"><input type="number" placeholder="Qty" value="${qty??10}"><button class="row-x" onclick="this.parentElement.remove()">✕</button>`;$('varInputs').appendChild(d)}
-function openProductModal(){editingId=null;$('mProductTitle').textContent='➕ নতুন ডিজাইন যোগ করুন';$('saveProductBtn').textContent='✅ সেভ করুন';$('pName').value='';$('pCode').value='';$('pBuy').value='';$('pSell').value='';$('pLow').value=5;$('varInputs').innerHTML='';addVarRow();addVarRow();openModal('mProduct')}
+function openProductModal(){editingId=null;$('mProductTitle').textContent='➕ নতুন ডিজাইন যোগ করুন';$('saveProductBtn').textContent='✅ সেভ করুন';$('pName').value='';$('pCode').value='';$('pBuy').value='';$('pSell').value='';$('pLow').value=5;$('varInputs').innerHTML='';addVarRow();addVarRow();pImgData='';if($('pImgFile'))$('pImgFile').value='';showPImg();openModal('mProduct')}
 function editProduct(id){
 if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক এডিট করতে পারে');return}
 const p=DB.products.find(x=>x.id===id);if(!p)return;
@@ -347,8 +367,32 @@ $('saveProductBtn').textContent='💾 আপডেট করুন';
 $('pName').value=p.name;$('pCode').value=p.code;$('pCat').value=p.cat;$('pBuy').value=p.buy;$('pSell').value=p.sell;$('pLow').value=p.low;
 $('varInputs').innerHTML='';
 p.variants.forEach(v=>addVarRow(v.size,v.color,v.qty,v.id));
+pImgData=p.img||'';if($('pImgFile'))$('pImgFile').value='';showPImg();
 openModal('mProduct');
 }
+/* ===== PRODUCT IMAGE (compress + thumbnail) ===== */
+let pImgData='';
+function pickPImg(e){const f=e.target.files[0];if(!f)return;compressImg(f).then(d=>{pImgData=d;showPImg()}).catch(()=>alert('ছবি পড়া যায়নি, আরেকটা দিন'))}
+function showPImg(){const p=$('pImgPrev');if(!p)return;if(pImgData){p.src=pImgData;p.style.display='block';$('pImgDel').style.display='';$('pImgHint').textContent='✅ ছবি ready'}else{p.removeAttribute('src');p.style.display='none';$('pImgDel').style.display='none';$('pImgHint').textContent='ছবি থাকলে নাম মনে রাখতে হবে না!'}}
+function clearPImg(){pImgData='';if($('pImgFile'))$('pImgFile').value='';showPImg()}
+function compressImg(file,max,q,tryN){
+max=max||600;q=q||0.65;tryN=tryN||1;
+return new Promise((res,rej)=>{
+const r=new FileReader();
+r.onload=()=>{const im=new Image();
+im.onload=()=>{try{
+let w=im.width,h=im.height;const s=Math.min(1,max/Math.max(w,h));w=Math.max(1,Math.round(w*s));h=Math.max(1,Math.round(h*s));
+const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);
+const d=c.toDataURL('image/jpeg',q);
+if(d.length>250000&&tryN<3){compressImg(file,Math.round(max*0.7),0.55,tryN+1).then(res,rej)}
+else res(d);
+}catch(e){rej(e)}};
+im.onerror=rej;im.src=r.result};
+r.onerror=rej;r.readAsDataURL(file)});
+}
+function thumbOf(p,sz){const s=sz||56;if(p&&p.img)return `<img src="${p.img}" loading="lazy" style="width:${s}px;height:${s}px;object-fit:cover;border-radius:10px;flex:none;border:1px solid #f0d6dd">`;return `<span style="width:${s}px;height:${s}px;border-radius:10px;background:#fce4ec;display:inline-flex;align-items:center;justify-content:center;font-size:${Math.round(s*0.5)}px;flex:none">🧸</span>`}
+function prodThumb(pid,sz){const p=DB.products.find(x=>x.id===pid);return thumbOf(p,sz||36)}
+function refreshOProdPrev(){const box=$('oProdPrev');if(!box)return;const p=DB.products.find(x=>x.id===$('oProd').value);box.innerHTML=p?`<div class="row" style="gap:8px;margin-top:6px">${thumbOf(p,64)}<div><b>${p.name}</b><br><small class="mut">মোট ${totalQty(p)} pcs • ৳${p.sell}</small><br><small>${p.variants.map(v=>`${v.size}:${v.qty}`).join(' • ')}</small></div></div>`:''}
 function saveProduct(){
 const name=$('pName').value.trim();if(!name){alert('ড্রেসের নাম দিন');return}
 const rows=[...$('varInputs').querySelectorAll('.var-row')];
@@ -357,12 +401,12 @@ const vars=rows.map(r=>({id:r.dataset.vid||uid(),size:'',color:'',qty:0}));
 rows.forEach((r,i)=>{vars[i].size=r.children[0].value||'Free';vars[i].color=r.children[1].value||'';vars[i].qty=parseInt(r.children[2].value)||0});
 if(editingId){
 const p=DB.products.find(x=>x.id===editingId);if(!p){editingId=null;return}
-p.name=name;p.code=$('pCode').value||'NO-CODE';p.cat=$('pCat').value;p.buy=+$('pBuy').value||0;p.sell=+$('pSell').value||0;p.low=+$('pLow').value||5;p.variants=vars;
+p.name=name;p.code=$('pCode').value||'NO-CODE';p.cat=$('pCat').value;p.buy=+$('pBuy').value||0;p.sell=+$('pSell').value||0;p.low=+$('pLow').value||5;p.variants=vars;p.img=pImgData||p.img||'';
 DB.moves.unshift({id:uid(),date:today(),text:`✏️ আপডেট: ${name} (এখন ${vars.reduce((a,v)=>a+v.qty,0)} pcs)`});
 editingId=null;save();closeModal('mProduct');renderAll();alert('✅ আপডেট হয়েছে!');
 return;
 }
-DB.products.unshift({id:uid(),name,code:$('pCode').value||'NO-CODE',cat:$('pCat').value,buy:+$('pBuy').value||0,sell:+$('pSell').value||0,low:+$('pLow').value||5,variants:vars});
+DB.products.unshift({id:uid(),name,code:$('pCode').value||'NO-CODE',cat:$('pCat').value,buy:+$('pBuy').value||0,sell:+$('pSell').value||0,low:+$('pLow').value||5,variants:vars,img:pImgData||''});
 DB.moves.unshift({id:uid(),date:today(),text:`➕ নতুন ডিজাইন: ${name} (${vars.reduce((a,v)=>a+v.qty,0)} pcs)`});
 save();closeModal('mProduct');renderAll();$('pName').value='';alert('✅ সেভ হয়েছে!');
 }
@@ -392,21 +436,24 @@ $('sPending').textContent=DB.orders.filter(o=>o.status==='Pending'||o.status==='
 $('headerBadge').textContent=`📦 ${DB.products.length} ডিজাইন • ${DB.products.reduce((a,p)=>a+totalQty(p),0)} pcs`;
 $('lowList').innerHTML=lows.length?lows.map(p=>{const lv=p.variants.filter(v=>v.qty<=p.low);return `<div class="order-item">🧸 <b>${p.name}</b><br>${lv.map(v=>`• ${v.size} ${v.color}: <span class="low">${v.qty} pcs</span>`).join('<br>')}</div>`}).join(''):'<small class="mut">সব ঠিক আছে ✅</small>';
 }
-function renderHomeSearch(q){if(!q){$('homeSearch').innerHTML='';return}const r=DB.products.filter(p=>(p.name+p.code).toLowerCase().includes(q.toLowerCase()));$('homeSearch').innerHTML=r.map(p=>`<div class="order-item"><b>${p.name}</b> — মোট <b>${totalQty(p)}</b> pcs ${isLow(p)?'⚠️':''}<br>${p.variants.map(v=>`${v.size}/${v.color}:${v.qty}`).join(' • ')}</div>`).join('')||'পাওয়া যায়নি'}
+function renderHomeSearch(q){if(!q){$('homeSearch').innerHTML='';return}const r=DB.products.filter(p=>(p.name+p.code).toLowerCase().includes(q.toLowerCase()));$('homeSearch').innerHTML=r.map(p=>`<div class="order-item"><div class="row" style="gap:8px">${thumbOf(p,44)}<div><b>${p.name}</b> — মোট <b>${totalQty(p)}</b> pcs ${isLow(p)?'⚠️':''}<br>${p.variants.map(v=>`${v.size}/${v.color}:${v.qty}`).join(' • ')}</div></div></div>`).join('')||'পাওয়া যায়নি'}
 function renderStock(){
 const q=($('qStock').value||'').toLowerCase();const ol=$('onlyLow').checked;
 let list=DB.products.filter(p=>(p.name+p.code+p.cat).toLowerCase().includes(q));
 if(ol)list=list.filter(isLow);
-$('stockList').innerHTML=list.map(p=>`<div class="card"><div class="row space"><div><b>${p.name}</b><br><small class="mut">${p.code} • ${p.cat} • বিক্রি ৳${p.sell}</small></div>${(typeof isStaff==='function'&&isStaff())?'':'<div><button class="btn-small btn btn-blue" onclick="editProduct(\''+p.id+'\')">✏️ এডিট</button> <button class="btn-small btn btn-red" onclick="delProduct(\''+p.id+'\')">🗑️</button></div>'}</div>
+$('stockList').innerHTML=list.map(p=>`<div class="card"><div class="row space" style="gap:8px">${thumbOf(p)}<div><b>${p.name}</b><br><small class="mut">${p.code} • ${p.cat} • বিক্রি ৳${p.sell}</small></div>${(typeof isStaff==='function'&&isStaff())?'':'<div><button class="btn-small btn btn-blue" onclick="editProduct(\''+p.id+'\')">✏️ এডিট</button> <button class="btn-small btn btn-red" onclick="delProduct(\''+p.id+'\')">🗑️</button></div>'}</div>
 <table class="variant-table"><tr><th>Size</th><th>Color</th><th>Stock</th></tr>${p.variants.map(v=>`<tr><td>${v.size}</td><td>${v.color}</td><td class="${v.qty<=p.low?'low':'ok'}">${v.qty} pcs ${v.qty<=p.low?'⚠️':''}</td></tr>`).join('')}</table>
 <small>মোট: <b>${totalQty(p)}</b> pcs</small></div>`).join('')||'<p style="text-align:center;color:#888">কিছু পাওয়া যায়নি</p>';
 }
 function delProduct(id){if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক ডিলিট করতে পারে');return}if(!confirm('ডিলিট করবেন?'))return;DB.products=DB.products.filter(p=>p.id!==id);save();renderAll()}
 function openOrderModal(){
-tempItems=[];oCodManual=false;renderTempItems();if($('oCod'))$('oCod').value='';
+tempItems=[];oCodManual=false;editingOrderId=null;origItems=null;
+$('mOrderTitle').textContent='🧾 নতুন অর্ডার (Facebook)';$('saveOrderBtn').textContent='✅ অর্ডার সেভ (স্টক অটো কমবে)';
+$('oName').value='';$('oPhone').value='';$('oAddr').value='';$('oStead').value='';$('oNote').value='';try{$('oPay').value='COD'}catch(e){}
+renderTempItems();if($('oCod'))$('oCod').value='';
 const ps=$('oProd');ps.innerHTML=DB.products.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
 const upd=()=>{const p=DB.products.find(x=>x.id===ps.value);$('oVar').innerHTML=p?p.variants.map(v=>`<option value="${v.id}">${v.size} ${v.color} (${v.qty} pcs)</option>`).join(''):''};
-ps.onchange=upd;upd();openModal('mOrder');
+ps.onchange=upd;const upd2=()=>{upd();try{refreshOProdPrev()}catch(e){}};ps.onchange=upd2;upd2();openModal('mOrder');
 }
 function addItemToOrder(){
 const p=DB.products.find(x=>x.id===$('oProd').value);if(!p)return;
@@ -415,14 +462,40 @@ if(v.qty<q){alert(`স্টকে মাত্র ${v.qty} pcs আছে (${v.s
 tempItems.push({productId:p.id,variantId:v.id,productName:p.name,variantLabel:v.size+' '+(v.color||''),qty:q,price:p.sell,buy:p.buy||0});
 renderTempItems();
 }
-function renderTempItems(){$('oItems').innerHTML=tempItems.map((t,i)=>`<div class="order-item">${t.productName} [${t.variantLabel}] x ${t.qty} = ৳${t.qty*t.price} <button onclick="tempItems.splice(${i},1);renderTempItems()">✕</button></div>`).join('')||'<small class="mut">এখনো কিছু যোগ হয়নি</small>';const t=tempItems.reduce((a,x)=>a+x.qty*x.price,0);if($('oItemsTotal'))$('oItemsTotal').textContent='Items total: ৳'+t;if($('oCod')&&!oCodManual)$('oCod').value=t||'';}
+function renderTempItems(){$('oItems').innerHTML=tempItems.map((t,i)=>`<div class="order-item"><div class="row" style="gap:6px">${prodThumb(t.productId,32)}<div>${t.productName} [${t.variantLabel}] x ${t.qty} = ৳${t.qty*t.price} <button onclick="tempItems.splice(${i},1);renderTempItems()">✕</button></div></div></div>`).join('')||'<small class="mut">এখনো কিছু যোগ হয়নি</small>';const t=tempItems.reduce((a,x)=>a+x.qty*x.price,0);if($('oItemsTotal'))$('oItemsTotal').textContent='Items total: ৳'+t;if($('oCod')&&!oCodManual)$('oCod').value=t||'';}
+function editOrder(id){
+const o=DB.orders.find(x=>x.id===id);if(!o)return;
+if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক এডিট করতে পারে');return}
+editingOrderId=id;origItems=JSON.parse(JSON.stringify(o.items||[]));
+openOrderModal();
+editingOrderId=id;origItems=JSON.parse(JSON.stringify(o.items||[]));
+$('mOrderTitle').textContent='✏️ অর্ডার এডিট: '+o.id;
+$('saveOrderBtn').textContent='💾 আপডেট করুন';
+$('oName').value=o.customer||'';$('oPhone').value=o.phone||'';$('oAddr').value=o.address||'';
+$('oStead').value=o.steadfastId||'';$('oNote').value=o.note||'';
+try{const pay=$('oPay');if(o.payment&&![...pay.options].some(x=>x.value===o.payment)){const op=document.createElement('option');op.value=o.payment;op.textContent=o.payment;pay.appendChild(op)}pay.value=o.payment||'COD'}catch(e){}
+tempItems=JSON.parse(JSON.stringify(o.items||[]));oCodManual=true;if($('oCod'))$('oCod').value=codOf(o);
+renderTempItems();
+if(o.steadfastId)alert('⚠️ এই অর্ডার Steadfast এ পাঠানো হয়ে গেছে (CID: '+o.steadfastId+').\nএখানে বদলালে শুধু app আপডেট হবে — Steadfast dashboard থেকেও বদলে নিন (API তে edit option নেই)।');
+}
 function saveOrder(){
 const name=$('oName').value.trim(),phone=$('oPhone').value.trim(),addr=$('oAddr').value.trim();
 if(!name||!phone||!addr){alert('নাম, ফোন, ঠিকানা দিন');return}
 if(!tempItems.length){alert('অন্তত ১টা ড্রেস যোগ করুন');return}
+let editing=null;
+if(editingOrderId){editing=DB.orders.find(x=>x.id===editingOrderId);if(editing)restoreStock(editing)}
 for(const t of tempItems){const p=DB.products.find(x=>x.id===t.productId);const v=p.variants.find(x=>x.id===t.variantId);if(v.qty<t.qty){alert(`স্টক শেষ: ${t.productName} (${t.variantLabel}) মাত্র ${v.qty} pcs`);return}}
 let total=0;for(const t of tempItems){const p=DB.products.find(x=>x.id===t.productId);const v=p.variants.find(x=>x.id===t.variantId);v.qty-=t.qty;total+=t.qty*t.price}
 const cod=+$('oCod').value||total;
+if(editing){
+editing.customer=name;editing.phone=phone;editing.address=addr;editing.payment=$('oPay').value;editing.note=$('oNote').value;editing.steadfastId=$('oStead').value.trim();editing.items=[...tempItems];editing.total=total;editing.cod=cod;
+DB.moves.unshift({id:uid(),date:today(),text:`✏️ অর্ডার এডিট ${editing.id}: ${name} — মোট ৳${total}, COD ৳${cod}`});
+const cid=editing.steadfastId;editingOrderId=null;origItems=null;
+save();closeModal('mOrder');renderAll();go('orders');
+if(cid)alert(`✅ আপডেট হয়েছে!\n⚠️ Steadfast parcel (CID: ${cid}) dashboard থেকে বদলে নিন — API তে edit option নেই।`);
+else alert(`✅ অর্ডার ${editing.id} আপডেট হয়েছে!`);
+return;
+}
 const o={id:'OD-'+Date.now().toString().slice(-6),ts:Date.now(),date:today(),customer:name,phone,address:addr,items:[...tempItems],total,cod,steadfastId:$('oStead').value.trim(),status:'Pending',payment:$('oPay').value,note:$('oNote').value};
 DB.orders.unshift(o);
 DB.moves.unshift({id:uid(),date:today(),text:`🧾 অর্ডার ${o.id}: ${name} (${phone}) — ${tempItems.length} আইটেম, ৳${total}`});
@@ -433,7 +506,7 @@ const q=($('qOrder').value||'').toLowerCase();
 let list=DB.orders.filter(o=>(o.customer+o.phone+o.id+(o.steadfastId||'')+(o.trackingCode||'')).toLowerCase().includes(q));
 if(filterStatus)list=list.filter(o=>o.status===filterStatus);
 $('orderList').innerHTML=list.map(o=>`<div class="card"><div class="row space"><div><b>${o.id}</b> • ${o.date}<br><b>${o.customer}</b> 📞 ${o.phone}<br><small>${o.address}</small></div><span class="status st-${o.status}">${bnStatus(o.status)}</span></div>
-<div style="margin:6px 0">${o.items.map(i=>`• ${i.productName} [${i.variantLabel}] x ${i.qty}<br>`).join('')}</div>
+<div style="margin:6px 0">${o.items.map(i=>`<div class="row" style="gap:6px;margin:2px 0">${prodThumb(i.productId,32)}<div>• ${i.productName} [${i.variantLabel}] x ${i.qty}</div></div>`).join('')}</div>
 <div class="row space"><b>মোট: ৳${o.total}</b><small>${o.payment}</small></div>
 <div style="margin-top:4px"><small>💰 COD ৳ (Steadfast এ যাবে): </small><input type="number" value="${codOf(o)}" style="width:110px;display:inline-block;padding:6px" onchange="setCod('${o.id}',this.value)"></div>
 <div><small class="mut">Invoice: <b>${o.id}</b> (parcel pathale auto jabe, haate likhte hobe na)</small></div>
@@ -444,7 +517,7 @@ ${o.liveStatus?`<div class="live-status">📡 Live: <b>${o.liveStatus}</b> ${o.l
 <button class="btn-small btn btn-blue" onclick="trackLive('${o.id}')">🔄 Live Track</button>
 <button class="btn-small btn btn-green" onclick="createSteadfastOrder('${o.id}')">📦 API দিয়ে পাঠান</button>
 </div>
-<button class="btn-small btn btn-gray" onclick="copyOrderReply('${o.id}')">💬 কাস্টমার রিপ্লাই কপি</button>
+${(typeof isStaff==='function'&&isStaff())?'':'<button class="btn-small btn btn-blue" onclick="editOrder(\''+o.id+'\')">✏️ এডিট</button>'}<button class="btn-small btn btn-gray" onclick="copyOrderReply('${o.id}')">💬 কাস্টমার রিপ্লাই কপি</button>
 ${(typeof isStaff==='function'&&isStaff())?'':'<button class="btn-small btn btn-red" onclick="delOrder(\''+o.id+'\')">🗑️ ডিলিট</button>'}
 </div>`).join('')||'<p style="text-align:center;color:#888">কোনো অর্ডার নেই। Facebook মেসেজ পেলেই এখানে যোগ করুন।</p>';
 }
@@ -615,18 +688,28 @@ $('rProfitBox').style.border=pf<0?'2px solid var(--red)':'2px solid var(--green)
 $('rProfit').style.color=pf<0?'var(--red)':'var(--green)';
 $('rDays').innerHTML=Object.keys(byDay).map(k=>`• ${k}: ${byDay[k].n}টা অর্ডার = ৳${byDay[k].t}`).join('<br>')||'<small class="mut">এই সময়ে বিক্রি নেই</small>';
 if(!$('adDate').value)$('adDate').value=new Date().toISOString().slice(0,10);
-$('adList').innerHTML=ads.slice(0,30).map(a=>`<div class="order-item">📢 ${a.ch} — ৳${a.amount} <small>(${a.label})</small> <button onclick="delAd('${a.id}')">✕</button></div>`).join('')||'<small class="mut">এই সময়ে এড খরচ নেই</small>';
+$('adList').innerHTML=ads.slice(0,30).map(a=>`<div class="order-item">📢 ${a.ch} — ৳${a.amount} <small>(${a.label})</small> <button onclick="editAd('${a.id}')">✏️</button> <button onclick="delAd('${a.id}')">✕</button></div>`).join('')||'<small class="mut">এই সময়ে এড খরচ নেই</small>';
 }
+let editingAdId=null;
 function addAd(){
 const amt=+$('adAmt').value||0;if(amt<=0){alert('টাকার পরিমাণ দিন');return}
 const ch=$('adCh').value;
 const dv=$('adDate').value||new Date().toISOString().slice(0,10);
 const ts=new Date(dv+'T12:00:00').getTime();
+if(editingAdId){
+const a=(DB.ads||[]).find(x=>x.id===editingAdId);
+if(a){a.ch=ch;a.amount=amt;a.ts=ts;a.label=new Date(ts).toLocaleDateString('bn-BD')}
+DB.moves.unshift({id:uid(),date:today(),text:`✏️ এড খরচ এডিট: ${ch} ৳${amt}`});
+editingAdId=null;$('addAdBtn').textContent='➕ এড খরচ যোগ';
+save();renderAll();$('adAmt').value='';alert('✅ আপডেট হয়েছে!');
+return;
+}
 DB.ads.unshift({id:uid(),ts,label:new Date(ts).toLocaleDateString('bn-BD'),ch,amount:amt});
 DB.moves.unshift({id:uid(),date:today(),text:`📢 এড খরচ: ${ch} ৳${amt}`});
 save();renderAll();$('adAmt').value='';alert('✅ এড খরচ যোগ হয়েছে');
 }
-function delAd(id){DB.ads=(DB.ads||[]).filter(a=>a.id!==id);save();renderAll()}
+function delAd(id){DB.ads=(DB.ads||[]).filter(a=>a.id!==id);if(editingAdId===id){editingAdId=null;$('addAdBtn').textContent='➕ এড খরচ যোগ'}save();renderAll()}
+function editAd(id){const a=(DB.ads||[]).find(x=>x.id===id);if(!a)return;editingAdId=id;$('adCh').value=a.ch;$('adAmt').value=a.amount;try{$('adDate').value=new Date(a.ts).toISOString().slice(0,10)}catch(e){}$('addAdBtn').textContent='💾 আপডেট করুন';window.scrollTo(0,0);alert('ফরমে বসেছে — বদলে 💾 আপডেট চাপুন')}
 /* ===== CLOUD SYNC — ২ ফোনে live (Supabase, free) ===== */
 let sbClient=null,sbChannel=null,lastPushTs=0,pushTimer=null;
 const deviceId=(()=>{try{let d=localStorage.getItem('device_id');if(!d){d='📱'+Math.random().toString(36).slice(2,7);localStorage.setItem('device_id',d)}return d}catch(e){return '📱'}})();
@@ -899,6 +982,7 @@ renderTeam();
 }
 load();renderAll();
 setTimeout(()=>{try{bootAuth()}catch(e){}},800);
+document.addEventListener('wheel',function(){const a=document.activeElement;if(a&&a.type==='number')a.blur()},{passive:true});
 </script>
 </body>
 </html>
