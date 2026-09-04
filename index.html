@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Baby Shop Stock - বেবি শপ স্টক</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--pink:#e91e63;--pink-dark:#c2185b;--bg:#fff5f7;--card:#fff;--text:#2d2d2d;--muted:#888;--green:#2e7d32;--orange:#ef6c00;--red:#d32f2f;--blue:#1976d2;--border:#f0d6dd}
+body{font-family:'Hind Siliguri',system-ui,-apple-system,'Noto Sans Bengali',sans-serif;background:var(--bg);color:var(--text);padding-bottom:90px}
+header{position:sticky;top:0;z-index:10;background:linear-gradient(135deg,var(--pink),var(--pink-dark));color:#fff;padding:14px 16px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+header h1{font-size:19px}
+header p{font-size:12px;opacity:.9}
+.badge{display:inline-block;background:#fff;color:var(--pink-dark);border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700;margin-top:4px}
+.container{padding:12px;max-width:640px;margin:0 auto}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.stat{background:var(--card);border-radius:14px;padding:14px;border:1px solid var(--border);text-align:center}
+.stat .num{font-size:24px;font-weight:800}
+.stat .lbl{font-size:12px;color:var(--muted);margin-top:2px}
+.stat.alert{border:2px solid var(--red);background:#fff0f0}
+.stat.alert .num{color:var(--red)}
+.card{background:var(--card);border-radius:14px;padding:14px;border:1px solid var(--border);margin-bottom:12px;box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.card h3{font-size:16px;margin-bottom:6px}
+.row{display:flex;gap:8px;align-items:center}
+.space{justify-content:space-between}
+input,select,textarea{width:100%;padding:11px;border:1.5px solid #e5c2cc;border-radius:10px;font-size:15px;margin:6px 0;font-family:inherit;background:#fff}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--pink)}
+button{font-family:inherit}
+.btn{background:var(--pink);color:#fff;border:none;border-radius:10px;padding:12px;font-size:15px;font-weight:700;width:100%;cursor:pointer;margin-top:8px}
+.btn:active{transform:scale(.98)}
+.btn-green{background:var(--green)} .btn-orange{background:var(--orange)} .btn-blue{background:var(--blue)} .btn-gray{background:#eee;color:#333} .btn-red{background:var(--red)}
+.btn-small{width:auto;padding:7px 12px;font-size:13px;margin:2px}
+.variant-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.variant-table th,.variant-table td{border:1px solid #f0d6dd;padding:7px 6px;text-align:center}
+.variant-table th{background:#fce4ec}
+.low{color:var(--red);font-weight:800}
+.ok{color:var(--green);font-weight:700}
+.status{font-size:11px;padding:3px 8px;border-radius:20px;font-weight:700;color:#fff}
+.st-Pending{background:#ff9800}.st-Packed{background:#1976d2}.st-Shipped{background:#7b1fa2}.st-Delivered{background:#2e7d32}.st-Cancelled{background:#999}.st-Returned{background:#d32f2f}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--border);display:flex;z-index:20;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border:none;padding:10px 2px;font-size:11px;color:var(--muted);cursor:pointer}
+nav button.active{color:var(--pink);font-weight:800}
+nav button .ico{font-size:22px;display:block}
+.page{display:none}.page.active{display:block}
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:30;align-items:flex-end;justify-content:center}
+.modal-bg.open{display:flex}
+.modal{background:#fff;width:100%;max-width:640px;max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 16px 30px}
+.modal h2{font-size:18px;margin-bottom:8px}
+.close-x{float:right;background:#f5f5f5;border:none;border-radius:50%;width:32px;height:32px;font-size:18px;cursor:pointer}
+.search{position:sticky;top:68px;z-index:5;background:var(--bg);padding:6px 0}
+.hint{font-size:12px;color:var(--muted);background:#fff8e1;border:1px solid #ffe082;border-radius:10px;padding:8px 10px;margin:8px 0}
+.var-row{display:flex;gap:6px;align-items:center}.var-row input{flex:1}
+.row-x{flex:none;background:#ffebee;color:var(--red);border:none;border-radius:8px;width:32px;height:40px;font-size:15px;cursor:pointer}
+.order-item{background:#fdf2f5;border-radius:10px;padding:8px;margin:6px 0;font-size:13px}
+.flex2{display:flex;gap:8px}.flex2>*{flex:1}
+small.mut{color:var(--muted)}
+.reply-box{background:#e8f5e9;border:1px solid #a5d6a7;border-radius:10px;padding:10px;font-size:14px;margin:8px 0;white-space:pre-wrap}
+.live-status{background:#f3e5f5;border-radius:8px;padding:8px;font-size:12px;margin-top:6px}
+.copy-btn{background:var(--green);color:#fff;border:none;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:700;cursor:pointer;margin-top:6px}
+@media(min-width:700px){nav button{font-size:13px}body{padding-bottom:100px}}
+</style>
+</head>
+<body>
+<header>
+<h1 onclick="tapHeader()" style="cursor:pointer">🧸 বেবি শপ স্টক ম্যানেজার</h1>
+<p>Facebook + Steadfast এর জন্য • স্টোররুমে না বসেই স্টক দেখুন</p>
+<div><span class="badge" id="headerBadge">লোড হচ্ছে...</span> <span class="badge" id="syncBadge">📱 অফলাইন চলে</span></div>
+</header>
+
+<div class="container">
+<!-- DASHBOARD -->
+<div id="page-home" class="page active">
+<div class="cards">
+<div class="stat"><div class="num" id="sProducts">0</div><div class="lbl">মোট ডিজাইন</div></div>
+<div class="stat"><div class="num" id="sStock">0</div><div class="lbl">মোট পিস স্টকে</div></div>
+<div class="stat alert"><div class="num" id="sLow">0</div><div class="lbl">⚠️ লো স্টক (শেষ হতে চলেছে)</div></div>
+<div class="stat"><div class="num" id="sPending">0</div><div class="lbl">📦 পেন্ডিং অর্ডার</div></div>
+</div>
+<div class="card">
+<h3>⚠️ কম স্টক আছে (আজই কিনতে হবে)</h3>
+<div id="lowList"><small class="mut">সব ঠিক আছে, কোনো লো স্টক নেই।</small></div>
+</div>
+<div class="card">
+<h3>📋 আজকের কাজ (Staff এর জন্য)</h3>
+<div class="hint">1️⃣ নতুন মাল এলে <b>স্টক ➕ স্টক ইন</b> চাপুন<br>2️⃣ Facebook এ অর্ডার পেলে <b>অর্ডার ➕ নতুন অর্ডার</b> চাপুন — স্টক অটো কমবে<br>3️⃣ Steadfast এ পাঠালে Tracking ID বসান</div>
+<div class="flex2">
+<button class="btn btn-green btn-small" onclick="openModal('mIn')">➕ স্টক ইন</button>
+<button class="btn btn-orange btn-small" onclick="go('orders');openOrderModal()">🧾 নতুন অর্ডার</button>
+</div>
+<button class="btn btn-gray" onclick="shareWhatsApp()">📲 মালিককে WhatsApp এ স্টক পাঠান</button>
+</div>
+<div class="card">
+<h3>💬 Messenger Quick Reply — কাস্টমার জিজ্ঞেস করলে</h3>
+<p style="font-size:12px;color:#666">কাস্টমার যেমন লিখে <i>"ফ্রক হবে?"</i> — নিচে লিখে চেক করুন, রিপ্লাই কপি করে Messenger এ পেস্ট করুন। ১০ সেকেন্ডে উত্তর!</p>
+<input id="qReply" placeholder="যেমন: ফ্রক গোলাপি / পাঞ্জাবি 2Y..." oninput="renderQuickReply(this.value)">
+<div id="replyResult"></div>
+</div>
+<div class="card">
+<h3>🔎 দ্রুত স্টক চেক</h3>
+<input id="qHome" placeholder="ড্রেসের নাম লিখুন... যেমন: ফ্রক" oninput="renderHomeSearch(this.value)">
+<div id="homeSearch"></div>
+</div>
+</div>
+
+<!-- STOCK -->
+<div id="page-stock" class="page">
+<div class="search"><input id="qStock" placeholder="🔎 খুঁজুন: ফ্রক, পাঞ্জাবি, কোড..." oninput="renderStock()"></div>
+<div style="display:flex;gap:8px;margin:8px 0">
+<button class="btn btn-small" onclick="openProductModal()">➕ নতুন ডিজাইন</button>
+<button class="btn btn-green btn-small" onclick="openModal('mIn')">📥 স্টক ইন</button>
+<button class="btn btn-orange btn-small" onclick="openModal('mOut')">📤 স্টক আউট</button>
+</div>
+<label style="font-size:13px"><input type="checkbox" id="onlyLow" style="width:auto" onchange="renderStock()"> শুধু লো স্টক দেখান</label>
+<div id="stockList" style="margin-top:8px"></div>
+</div>
+
+<!-- ORDERS -->
+<div id="page-orders" class="page">
+<div class="search"><input id="qOrder" placeholder="🔎 খুঁজুন: কাস্টমার, ফোন, Tracking ID..." oninput="renderOrders()"></div>
+<button class="btn" onclick="openOrderModal()">➕ নতুন অর্ডার (Facebook মেসেজ থেকে)</button>
+<button class="btn btn-green" onclick="bulkSendPending()">📦 সব Pending একসাথে Steadfast এ পাঠান (Bulk — 30+ অর্ডারে কাজের)</button>
+<div style="display:flex;gap:6px;margin:8px 0;flex-wrap:wrap" id="statusFilter">
+<button class="btn-small btn btn-gray" onclick="filterStatus='' ;renderOrders()">সব</button>
+<button class="btn-small btn btn-gray" onclick="filterStatus='Pending';renderOrders()">Pending</button>
+<button class="btn-small btn btn-gray" onclick="filterStatus='Packed';renderOrders()">Packed</button>
+<button class="btn-small btn btn-gray" onclick="filterStatus='Shipped';renderOrders()">Steadfast 🚚</button>
+<button class="btn-small btn btn-gray" onclick="filterStatus='Delivered';renderOrders()">Delivered</button>
+</div>
+<div id="orderList"></div>
+</div>
+
+<!-- REPORTS -->
+<div id="page-reports" class="page">
+<div class="card">
+<h3>📊 লাভ-ক্ষতি রিপোর্ট</h3>
+<div style="display:flex;gap:6px;flex-wrap:wrap">
+<button class="btn-small btn btn-gray" onclick="repRange='day';renderReports()">আজ</button>
+<button class="btn-small btn btn-gray" onclick="repRange='week';renderReports()">৭ দিন</button>
+<button class="btn-small btn btn-gray" onclick="repRange='month';renderReports()">৩০ দিন</button>
+<button class="btn-small btn btn-gray" onclick="repRange='all';renderReports()">সব</button>
+</div>
+<div class="cards">
+<div class="stat"><div class="num" id="rSales">0</div><div class="lbl">বিক্রি (৳)</div></div>
+<div class="stat"><div class="num" id="rOrders">0</div><div class="lbl">অর্ডার</div></div>
+<div class="stat"><div class="num" id="rCogs">0</div><div class="lbl">কেনা খরচ (৳)</div></div>
+<div class="stat"><div class="num" id="rAds">0</div><div class="lbl">এড খরচ (৳)</div></div>
+</div>
+<div class="stat" id="rProfitBox" style="margin-bottom:10px"><div class="num" id="rProfit">0</div><div class="lbl">নিট প্রফিট (৳) = বিক্রি − কেনা − ডেলিভারি − এড</div></div>
+<small class="mut">ডেলিভারি চার্জ: ৳<span id="rCharge">0</span> (webhook থেকে auto আসবে) • Cancel/Return বাদ</small>
+<div id="rDays" style="margin-top:8px;font-size:13px"></div>
+</div>
+<div class="card">
+<h3>📢 এড খরচ এন্ট্রি (প্রতিদিন)</h3>
+<p style="font-size:12px;color:#666">৫ জায়গায় burn করেন — প্রতিদিন রাতে এখানে বসান, প্রফিট থেকে auto বাদ যাবে।</p>
+<div class="flex2">
+<select id="adCh"><option>Facebook Boost</option><option>FB Ad Manager</option><option>TikTok Boost</option><option>Page Admin/Moderator</option><option>অন্যান্য</option></select>
+<input id="adAmt" type="number" placeholder="টাকা ৳">
+</div>
+<input id="adDate" type="date">
+<button class="btn btn-orange" onclick="addAd()">➕ এড খরচ যোগ</button>
+<div id="adList" style="margin-top:8px;font-size:13px"></div>
+</div>
+</div>
+
+<!-- BACKUP -->
+<div id="page-more" class="page">
+<div class="card" style="border:2px solid var(--pink)">
+<h3>👤 Account + Team</h3>
+<p style="font-size:13px">Login: <b id="accEmail">-</b><br>ভূমিকা: <b id="roleLabel">-</b></p>
+<button class="btn-small btn btn-red" onclick="handleLogout()">Logout</button>
+<h3 style="margin-top:10px;font-size:14px">👥 Team (শুধু মালিক)</h3>
+<div class="flex2"><input id="stEmail" type="email" placeholder="Staff email"><input id="stPass" placeholder="Password ৬+"></div>
+<button class="btn-small btn btn-green" onclick="createStaff()">➕ Staff account বানান</button>
+<div id="teamList" style="font-size:13px"><small class="mut">Setup খুললে list আসবে</small></div>
+<div class="hint">Staff সাথে সাথে login পাবে। Staff 📊 হিসাব + ⚙️ সেটআপ দেখবে না।</div>
+</div>
+<div class="card" style="border:2px solid var(--blue)">
+<h3>🚚 Steadfast API Setup (Auto Tracking)</h3>
+<p style="font-size:12px">Merchant panel থেকে <b>Api-Key + Secret-Key</b> নিন (steadfast.com.bd → Settings → API). বসান, তাহলে অর্ডারে ১ ক্লিকে parcel তৈরি + live status আসবে।<br><small>Base: https://portal.packzy.com/api/v1</small></p>
+<input id="sfKey" placeholder="Api-Key">
+<input id="sfSecret" placeholder="Secret-Key" type="password">
+<input id="sfBase" placeholder="Base URL" value="https://portal.packzy.com/api/v1">
+<div class="flex2">
+<button class="btn-small btn btn-blue" onclick="saveSteadCreds()">💾 সেভ</button>
+<button class="btn-small btn btn-green" onclick="checkBalance()">💰 ব্যালেন্স চেক</button>
+</div>
+<div id="sfBalance" style="font-size:13px;margin-top:6px"></div>
+<div class="hint">⚠️ Key ব্রাউজারে সেভ থাকে। দোকানের মোবাইল অন্য কাউকে দিলে Key দেখাবেন না। CORS error এলে <b>server.py proxy</b> চালান।<br><br>🌐 <b>Webhook (Vercel deploy এর পর, return/delivery auto-sync এর জন্য):</b> Steadfast dashboard → API/Webhook → Callback URL: <small>https://apnar-app.vercel.app/api/webhook</small> + Bearer token বসান (Vercel env WEBHOOK_TOKEN এর সাথে মিলিয়ে)।</div>
+</div>
+<div class="card" style="border:2px solid var(--green)">
+<h3>☁️ Live Sync — ২ ফোনে একসাথে (Supabase, ফ্রি)</h3>
+<p style="font-size:12px">এক ফোনে স্টক কমালে অন্য ফোনে <b>সাথে সাথে</b> দেখাবে। ১ বার সেটআপ করলেই হবে (নিচে ৩ ধাপ)।</p>
+<input id="shopCode" placeholder="দোকান কোড * (দুই ফোনে একই, যেমন: minipop-joy-01)">
+<input id="sbUrl" placeholder="Supabase URL (https://xyz.supabase.co)">
+<input id="sbKey" placeholder="anon public key (eyJ...)" type="password">
+<div class="flex2">
+<button class="btn-small btn btn-green" onclick="bootAuth()">☁️ কানেক্ট / Login</button>
+<button class="btn-small btn btn-blue" onclick="pushCloud(true)">🔄 এখনই Sync</button>
+</div>
+<small class="mut">Login থাকলে auto-sync চলে। Logout করতে 👤 Account card দেখুন।</small>
+<div id="cloudStatus" style="font-size:13px;margin-top:6px">☁️ সংযোগ নেই (শুধু এই ফোনে সেভ হচ্ছে)</div>
+<div class="hint"><b>৩ ধাপ (১ বার, ১০ মিনিট):</b><br>1️⃣ <b>supabase.com</b> → Start free → New project → নাম + password + region <b>Singapore</b> → Create (২ মিনিট অপেক্ষা)<br>2️⃣ <b>SQL Editor → New query</b> → নিচের বাটনে কপি করে paste → <b>Run</b>:<br><button class="btn-small btn btn-gray" onclick="copyText('create table if not exists shops (id text primary key, data jsonb not null default \'{}\'::jsonb, updated_at bigint not null default 0, by_whom text);\ncreate table if not exists shop_events (id bigint generated always as identity primary key, shop_id text not null, invoice text default \'\', consignment_id text default \'\', status text default \'\', cod_amount numeric default 0, delivery_charge numeric default 0, tracking_message text default \'\', ts bigint default 0);\nDO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE shops; EXCEPTION WHEN duplicate_object THEN NULL; END $$;\nDO $$ BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE shop_events; EXCEPTION WHEN duplicate_object THEN NULL; END $$;\nalter table shops disable row level security;\nalter table shop_events disable row level security;\nalter table shops add column if not exists owner_id uuid references auth.users(id);\nalter table shop_events add column if not exists owner_id uuid references auth.users(id);\ncreate table if not exists profiles (id uuid primary key references auth.users(id) on delete cascade, email text, role text not null default \'staff\', shop_id text, created_at timestamptz default now());\nalter table shops replica identity full;\nalter table shop_events replica identity full;\nalter table shops enable row level security;\nalter table shop_events enable row level security;\nalter table profiles enable row level security;\ncreate or replace function my_shop() returns text language sql security definer stable as $$ select shop_id from profiles where id = auth.uid() $$;\ncreate or replace function my_role() returns text language sql security definer stable as $$ select role from profiles where id = auth.uid() $$;\ndrop policy if exists shops_member_read on shops;\ncreate policy shops_member_read on shops for select using (auth.uid() = owner_id or id = my_shop());\ndrop policy if exists shops_owner_insert on shops;\ncreate policy shops_owner_insert on shops for insert with check (auth.uid() = owner_id);\ndrop policy if exists shops_team_update on shops;\ncreate policy shops_team_update on shops for update using (auth.uid() = owner_id or id = my_shop()) with check (auth.uid() = owner_id or id = my_shop());\ndrop policy if exists shops_owner_delete on shops;\ncreate policy shops_owner_delete on shops for delete using (auth.uid() = owner_id);\ndrop policy if exists events_owner_read on shop_events;\ncreate policy events_owner_read on shop_events for select using (auth.uid() = owner_id);\ndrop policy if exists events_team_del on shop_events;\ncreate policy events_team_del on shop_events for delete using (shop_id = my_shop());\ndrop policy if exists profiles_self_read on profiles;\ncreate policy profiles_self_read on profiles for select using (auth.uid() = id);\ndrop policy if exists profiles_team_read on profiles;\ncreate policy profiles_team_read on profiles for select using (shop_id is not distinct from my_shop());\ndrop policy if exists profiles_self_insert on profiles;\ncreate policy profiles_self_insert on profiles for insert with check (auth.uid() = id);\ndrop policy if exists profiles_owner_update on profiles;\ncreate policy profiles_owner_update on profiles for update using (my_role() = \'owner\' and shop_id = my_shop()) with check (shop_id = my_shop());\ndrop policy if exists profiles_owner_delete on profiles;\ncreate policy profiles_owner_delete on profiles for delete using (my_role() = \'owner\' and shop_id = my_shop());\ncreate or replace function join_shop(s text) returns text language plpgsql security definer as $$ declare u uuid := auth.uid(); r shops%rowtype; rl text := \'staff\'; begin if u is null then raise exception \'login required\'; end if; s := lower(regexp_replace(s, \'[^a-z0-9-]\', \'\', \'g\')); if s = \'\' then raise exception \'shop code empty\'; end if; select * into r from shops where id = s; if not found then insert into shops(id, owner_id, data, updated_at) values (s, u, \'{}\'::jsonb, 0); rl := \'owner\'; elsif r.owner_id is null then update shops set owner_id = u where id = s; rl := \'owner\'; elsif r.owner_id = u then rl := \'owner\'; end if; insert into profiles(id, email, role, shop_id) values (u, (select email from auth.users where id = u), rl, s) on conflict (id) do update set shop_id = excluded.shop_id, email = excluded.email; if rl = \'owner\' then update profiles set role = \'owner\' where id = u; end if; return rl; end $$;')">📋 SQL v2 (SaaS Login) কপি</button><br>3️⃣ Login page e <b>Login</b> করুন — account admin/malik বানিয়ে দিবে (নিজে Signup বন্ধ)।</div>
+</div>
+<div class="card">
+<h3>🤖 Chatbot Automation (ManyChat / SleekFlow এর জন্য)</h3>
+<p style="font-size:12px">আপনার স্টক chatbot পড়তে পারে এমন ফরম্যাটে ডাউনলোড করুন। ManyChat → External Request / SleekFlow → API step এ এই ফাইল/লিংক বসালে বট নিজেই বলবে "আছে/নেই"।</p>
+<button class="btn btn-blue" onclick="exportBotStock()">🤖 Bot Stock JSON ডাউনলোড</button>
+<button class="btn btn-gray" onclick="copyBotLink()">📋 Bot Reply টেমপ্লেট কপি</button>
+<div class="hint"><b>Facebook নিয়ম (সংক্ষেপে):</b><br>✅ ২৪ ঘণ্টার মধ্যে ফ্রি রিপ্লাই (প্রমোশনও পারবেন)<br>✅ Comment-to-DM: পোস্টে কমেন্ট করলে অটো inbox মেসেজ পারবেন<br>✅ Back-in-stock alert: One-time Notification নিয়ে পরে ১টা মেসেজ পারবেন<br>❌ ২৪ ঘণ্টা পর প্রমোশন পাঠাবেন না (পেজ flag হতে পারে)<br>❌ Bot হলে শুরুতেই "আমি বট" জানাতে হবে + ৩০ সেকেন্ডে উত্তর দিতে হবে</div>
+</div>
+<div class="card">
+<h3>💾 ব্যাকআপ ও শেয়ার (খুব জরুরি)</h3>
+<p style="font-size:13px">Staff স্টক আপডেট করার পর <b>Export</b> করে মালিককে পাঠাবে। মালিক <b>Import</b> করে দেখবে। দূরে থেকে দেখার এটাই সহজ উপায় (ইন্টারনেট সার্ভার ছাড়া)।</p>
+<button class="btn btn-blue" onclick="exportJSON()">📥 Export (ফাইল ডাউনলোড)</button>
+<button class="btn btn-gray" onclick="document.getElementById('importFile').click()">📤 Import (ফাইল থেকে লোড)</button>
+<input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
+<button class="btn btn-green" onclick="shareWhatsApp()">📲 WhatsApp এ সামারি পাঠান</button>
+<button class="btn btn-gray" onclick="exportCSV()">📊 Excel/CSV ডাউনলোড</button>
+<button class="btn" onclick="window.print()">🖨️ প্রিন্ট / PDF</button>
+</div>
+<div class="card">
+<h3>📜 স্টক হিস্ট্রি (কে কখন কি করল)</h3>
+<div id="histList" style="font-size:13px;max-height:300px;overflow:auto"></div>
+<button class="btn-small btn btn-red" onclick="if(confirm('সব ডাটা মুছে ডেমো আনবেন?')){localStorage.clear();location.reload()}">Reset / ডেমো ফেরান</button>
+</div>
+<div class="card">
+<h3>❓ মালিক দূর থেকে কিভাবে দেখবে?</h3>
+<div class="hint"><b>Option 1 (এখনই):</b> Staff প্রতিদিন রাতে <b>WhatsApp এ সামারি পাঠান</b> চাপ দিবে → আপনার WhatsApp এ পুরো স্টক চলে যাবে। বাসায় বসেই দেখতে পারবেন।<br><br><b>Option 2 (সেরা):</b> এই ফাইলটা <b>Vercel</b> এ ফ্রি আপলোড + <b>Supabase</b> কানেক্ট করলে একই লিংকে Staff + আপনি দুজনেই live চালাতে পারবেন (☁️ card এর ৩ ধাপ)।<br><br><b>Option 3:</b> দোকানের একটা পুরাতন মোবাইলে এটা রাখুন, TeamViewer / AnyDesk দিয়ে দূর থেকে দেখুন।</div>
+</div>
+</div>
+</div>
+
+<div id="authScreen" style="display:flex;position:fixed;inset:0;background:linear-gradient(135deg,#e91e63,#c2185b);z-index:100;align-items:center;justify-content:center">
+<div style="background:#fff;border-radius:16px;padding:26px;width:88%;max-width:340px;text-align:center">
+<div style="font-size:40px">🧸</div>
+<h2>বেবি শপ SaaS</h2>
+<p style="font-size:13px;color:#888" id="authMsg">Login করে ঢুকুন</p>
+<input id="authEmail" type="email" placeholder="Email">
+<input id="authPass" type="password" placeholder="Password">
+<button class="btn" onclick="handleLogin()">🔑 Login</button>
+<p style="font-size:11px;color:#888;margin-top:6px">Account নাই? মালিক/admin বানিয়ে দিবে — নিজে Signup করা যায় না।</p>
+</div>
+</div>
+
+<nav>
+<button class="active" id="n-home" onclick="go('home')"> <span class="ico">🏠</span>হোম</button>
+<button id="n-stock" onclick="go('stock')"><span class="ico">👗</span>স্টক</button>
+<button id="n-orders" onclick="go('orders')"><span class="ico">🧾</span>অর্ডার</button>
+<button id="n-reports" onclick="go('reports')"><span class="ico">📊</span>হিসাব</button>
+<button id="n-more" onclick="go('more')"><span class="ico">⚙️</span>সেটআপ</button>
+</nav>
+
+<!-- MODAL: Product -->
+<div class="modal-bg" id="mProduct"><div class="modal">
+<button class="close-x" onclick="closeModal('mProduct')">✕</button>
+<h2 id="mProductTitle">➕ নতুন ডিজাইন যোগ করুন</h2>
+<input id="pName" placeholder="ড্রেসের নাম * যেমন: বেবি ফ্রক - ফুল">
+<input id="pCode" placeholder="কোড / SKU যেমন: FRK-01">
+<div class="flex2">
+<select id="pCat"><option>ফ্রক</option><option>পাঞ্জাবি</option><option>রম্পার</option><option>সেট</option><option>শীতের পোশাক</option><option>অন্যান্য</option></select>
+<input id="pLow" type="number" placeholder="লো লিমিট (যেমন 5)" value="5">
+</div>
+<div class="flex2"><input id="pBuy" type="number" placeholder="কেনা দাম ৳"><input id="pSell" type="number" placeholder="বিক্রি দাম ৳ *"></div>
+<h3 style="margin-top:8px;font-size:14px">Size / Color + Qty</h3>
+<div id="varInputs">
+<div class="var-row"><input placeholder="Size যেমন 0-6M"><input placeholder="Color যেমন গোলাপি"><input type="number" placeholder="Qty" value="10"><button class="row-x" onclick="this.parentElement.remove()">✕</button></div>
+<div class="var-row"><input placeholder="Size যেমন 6-12M"><input placeholder="Color"><input type="number" placeholder="Qty" value="10"><button class="row-x" onclick="this.parentElement.remove()">✕</button></div>
+</div>
+<button class="btn-small btn btn-gray" onclick="addVarRow()">+ আরেকটা Size যোগ</button>
+<button class="btn" id="saveProductBtn" onclick="saveProduct()">✅ সেভ করুন</button>
+</div></div>
+
+<!-- MODAL: Stock In/Out -->
+<div class="modal-bg" id="mIn"><div class="modal">
+<button class="close-x" onclick="closeModal('mIn')">✕</button>
+<h2>📥 স্টক ইন (নতুন মাল এলো)</h2>
+<select id="inProd"></select>
+<select id="inVar"></select>
+<input id="inQty" type="number" placeholder="কয় পিস এলো?" value="10">
+<input id="inNote" placeholder="নোট (যেমন: ইসলামপুর থেকে কেনা)">
+<button class="btn btn-green" onclick="doStock('in')">✅ স্টক বাড়ান</button>
+</div></div>
+
+<div class="modal-bg" id="mOut"><div class="modal">
+<button class="close-x" onclick="closeModal('mOut')">✕</button>
+<h2>📤 স্টক আউট (নষ্ট / হারানো / হাতে বিক্রি)</h2>
+<p style="font-size:12px;color:#888">Facebook অর্ডারের জন্য এটা ব্যবহার করবেন না — অর্ডার পেজ থেকে অর্ডার করুন, স্টক অটো কমবে।</p>
+<select id="outProd"></select>
+<select id="outVar"></select>
+<input id="outQty" type="number" placeholder="কয় পিস কমাবেন?" value="1">
+<input id="outNote" placeholder="কারণ">
+<button class="btn btn-orange" onclick="doStock('out')">✅ স্টক কমান</button>
+</div></div>
+
+<!-- MODAL: Order -->
+<div class="modal-bg" id="mOrder"><div class="modal">
+<button class="close-x" onclick="closeModal('mOrder')">✕</button>
+<h2>🧾 নতুন অর্ডার (Facebook)</h2>
+<input id="oName" placeholder="কাস্টমার নাম *">
+<div class="flex2"><input id="oPhone" placeholder="ফোন * 01XXXXXXXXX"><input id="oPay" placeholder="পেমেন্ট: COD / bKash" value="COD"></div>
+<textarea id="oAddr" rows="2" placeholder="ঠিকানা *"></textarea>
+<input id="oStead" placeholder="Steadfast Consignment ID (পরে বসালেও হবে)">
+<div class="card" style="background:#fdf2f5">
+<h3 style="font-size:14px">কোন ড্রেস নিল?</h3>
+<select id="oProd"></select>
+<select id="oVar"></select>
+<div class="flex2"><input id="oQty" type="number" value="1"><button class="btn-small btn btn-blue" onclick="addItemToOrder()">+ যোগ</button></div>
+<div id="oItems"></div>
+</div>
+<textarea id="oNote" rows="1" placeholder="নোট"></textarea>
+<button class="btn" onclick="saveOrder()">✅ অর্ডার সেভ (স্টক অটো কমবে)</button>
+</div></div>
+
+<script>
+let DB={products:[],orders:[],moves:[]};
+let filterStatus='';
+let tempItems=[];
+let editingId=null;
+const $=id=>document.getElementById(id);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const today=()=>new Date().toLocaleString('bn-BD',{dateStyle:'medium',timeStyle:'short'});
+function load(){try{const s=localStorage.getItem('baby_stock_v1');if(s){DB=JSON.parse(s);DB.products=DB.products||[];DB.orders=DB.orders||[];DB.moves=DB.moves||[];DB.ads=DB.ads||[];DB.settings=DB.settings||{pin:''};return}}catch(e){} seed()}
+function save(){localStorage.setItem('baby_stock_v1',JSON.stringify(DB));try{if(typeof pushCloud==='function')pushCloud()}catch(e){}}
+function seed(){
+DB.products=[
+{id:'p1',name:'বেবি ফ্রক - ফুল প্রিন্ট',code:'FRK-01',cat:'ফ্রক',buy:280,sell:450,low:5,variants:[{id:'v11',size:'0-6M',color:'গোলাপি',qty:12},{id:'v12',size:'6-12M',color:'গোলাপি',qty:4},{id:'v13',size:'1-2Y',color:'হলুদ',qty:8}]},
+{id:'p2',name:'বেবি পাঞ্জাবি সেট',code:'PNJ-05',cat:'পাঞ্জাবি',buy:350,sell:650,low:5,variants:[{id:'v21',size:'1Y',color:'সাদা',qty:15},{id:'v22',size:'2Y',color:'সাদা',qty:3}]},
+{id:'p3',name:'রম্পার - ভালুক',code:'ROM-02',cat:'রম্পার',buy:220,sell:380,low:5,variants:[{id:'v31',size:'0-3M',color:'নীল',qty:20},{id:'v32',size:'3-6M',color:'নীল',qty:2}]}];
+DB.orders=[];DB.ads=[];DB.settings={pin:''};DB.moves=[{id:uid(),date:today(),text:'সিস্টেম চালু হলো 🎉'}];save();
+}
+function totalQty(p){return p.variants.reduce((a,v)=>a+v.qty,0)}
+function isLow(p){return p.variants.some(v=>v.qty<=p.low)}
+function go(n){if((n==='reports'||n==='more')&&typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক দেখতে পারে');return}document.querySelectorAll('.page').forEach(e=>e.classList.remove('active'));document.querySelectorAll('nav button').forEach(e=>e.classList.remove('active'));$('page-'+n).classList.add('active');$('n-'+n).classList.add('active');if(n==='more'){renderHist();try{renderTeam()}catch(e){}}window.scrollTo(0,0)}
+function openModal(id){if(id==='mIn'||id==='mOut')fillStockSelects(id==='mIn'?'in':'out');$(id).classList.add('open')}
+function closeModal(id){$(id).classList.remove('open')}
+function addVarRow(size,color,qty,vid){const d=document.createElement('div');d.className='var-row';if(vid)d.dataset.vid=vid;d.innerHTML=`<input placeholder="Size" value="${size||''}"><input placeholder="Color" value="${color||''}"><input type="number" placeholder="Qty" value="${qty??10}"><button class="row-x" onclick="this.parentElement.remove()">✕</button>`;$('varInputs').appendChild(d)}
+function openProductModal(){editingId=null;$('mProductTitle').textContent='➕ নতুন ডিজাইন যোগ করুন';$('saveProductBtn').textContent='✅ সেভ করুন';$('pName').value='';$('pCode').value='';$('pBuy').value='';$('pSell').value='';$('pLow').value=5;$('varInputs').innerHTML='';addVarRow();addVarRow();openModal('mProduct')}
+function editProduct(id){
+if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক এডিট করতে পারে');return}
+const p=DB.products.find(x=>x.id===id);if(!p)return;
+editingId=id;
+$('mProductTitle').textContent='✏️ ডিজাইন এডিট করুন';
+$('saveProductBtn').textContent='💾 আপডেট করুন';
+$('pName').value=p.name;$('pCode').value=p.code;$('pCat').value=p.cat;$('pBuy').value=p.buy;$('pSell').value=p.sell;$('pLow').value=p.low;
+$('varInputs').innerHTML='';
+p.variants.forEach(v=>addVarRow(v.size,v.color,v.qty,v.id));
+openModal('mProduct');
+}
+function saveProduct(){
+const name=$('pName').value.trim();if(!name){alert('ড্রেসের নাম দিন');return}
+const rows=[...$('varInputs').querySelectorAll('.var-row')];
+if(!rows.length){alert('অন্তত ১টা Size যোগ করুন');return}
+const vars=rows.map(r=>({id:r.dataset.vid||uid(),size:'',color:'',qty:0}));
+rows.forEach((r,i)=>{vars[i].size=r.children[0].value||'Free';vars[i].color=r.children[1].value||'';vars[i].qty=parseInt(r.children[2].value)||0});
+if(editingId){
+const p=DB.products.find(x=>x.id===editingId);if(!p){editingId=null;return}
+p.name=name;p.code=$('pCode').value||'NO-CODE';p.cat=$('pCat').value;p.buy=+$('pBuy').value||0;p.sell=+$('pSell').value||0;p.low=+$('pLow').value||5;p.variants=vars;
+DB.moves.unshift({id:uid(),date:today(),text:`✏️ আপডেট: ${name} (এখন ${vars.reduce((a,v)=>a+v.qty,0)} pcs)`});
+editingId=null;save();closeModal('mProduct');renderAll();alert('✅ আপডেট হয়েছে!');
+return;
+}
+DB.products.unshift({id:uid(),name,code:$('pCode').value||'NO-CODE',cat:$('pCat').value,buy:+$('pBuy').value||0,sell:+$('pSell').value||0,low:+$('pLow').value||5,variants:vars});
+DB.moves.unshift({id:uid(),date:today(),text:`➕ নতুন ডিজাইন: ${name} (${vars.reduce((a,v)=>a+v.qty,0)} pcs)`});
+save();closeModal('mProduct');renderAll();$('pName').value='';alert('✅ সেভ হয়েছে!');
+}
+function fillStockSelects(pre){
+const ps=$(pre+'Prod');ps.innerHTML=DB.products.map(p=>`<option value="${p.id}">${p.name} (${totalQty(p)} pcs)</option>`).join('');
+const upd=()=>{const p=DB.products.find(x=>x.id===ps.value);$(pre+'Var').innerHTML=p?p.variants.map(v=>`<option value="${v.id}">${v.size} ${v.color} — ${v.qty} pcs</option>`).join(''):''};
+ps.onchange=upd;upd();
+if(pre==='o'){/* for order */}
+}
+function doStock(type){
+const pre=type==='in'?'in':'out';
+const p=DB.products.find(x=>x.id===$(pre+'Prod').value);if(!p)return;
+const v=p.variants.find(x=>x.id===$(pre+'Var').value);if(!v)return;
+const q=parseInt($(pre+'Qty').value)||0;if(q<=0){alert('Qty দিন');return}
+if(type==='out'&&v.qty<q){alert(`স্টকে মাত্র ${v.qty} pcs আছে!`);return}
+v.qty=type==='in'?v.qty+q:v.qty-q;
+DB.moves.unshift({id:uid(),date:today(),text:`${type==='in'?'📥 IN':'📤 OUT'}: ${p.name} [${v.size} ${v.color}] ${q} pcs — ${$(pre+'Note').value||''} (এখন ${v.qty})`});
+save();closeModal(type==='in'?'mIn':'mOut');renderAll();alert('✅ Done!');
+}
+function renderAll(){renderDash();renderStock();renderOrders();renderHist()}
+function renderDash(){
+$('sProducts').textContent=DB.products.length;
+$('sStock').textContent=DB.products.reduce((a,p)=>a+totalQty(p),0);
+const lows=DB.products.filter(isLow);
+$('sLow').textContent=lows.reduce((a,p)=>a+p.variants.filter(v=>v.qty<=p.low).length,0);
+$('sPending').textContent=DB.orders.filter(o=>o.status==='Pending'||o.status==='Packed').length;
+$('headerBadge').textContent=`📦 ${DB.products.length} ডিজাইন • ${DB.products.reduce((a,p)=>a+totalQty(p),0)} pcs`;
+$('lowList').innerHTML=lows.length?lows.map(p=>{const lv=p.variants.filter(v=>v.qty<=p.low);return `<div class="order-item">🧸 <b>${p.name}</b><br>${lv.map(v=>`• ${v.size} ${v.color}: <span class="low">${v.qty} pcs</span>`).join('<br>')}</div>`}).join(''):'<small class="mut">সব ঠিক আছে ✅</small>';
+}
+function renderHomeSearch(q){if(!q){$('homeSearch').innerHTML='';return}const r=DB.products.filter(p=>(p.name+p.code).toLowerCase().includes(q.toLowerCase()));$('homeSearch').innerHTML=r.map(p=>`<div class="order-item"><b>${p.name}</b> — মোট <b>${totalQty(p)}</b> pcs ${isLow(p)?'⚠️':''}<br>${p.variants.map(v=>`${v.size}/${v.color}:${v.qty}`).join(' • ')}</div>`).join('')||'পাওয়া যায়নি'}
+function renderStock(){
+const q=($('qStock').value||'').toLowerCase();const ol=$('onlyLow').checked;
+let list=DB.products.filter(p=>(p.name+p.code+p.cat).toLowerCase().includes(q));
+if(ol)list=list.filter(isLow);
+$('stockList').innerHTML=list.map(p=>`<div class="card"><div class="row space"><div><b>${p.name}</b><br><small class="mut">${p.code} • ${p.cat} • বিক্রি ৳${p.sell}</small></div>${(typeof isStaff==='function'&&isStaff())?'':'<div><button class="btn-small btn btn-blue" onclick="editProduct(\''+p.id+'\')">✏️ এডিট</button> <button class="btn-small btn btn-red" onclick="delProduct(\''+p.id+'\')">🗑️</button></div>'}</div>
+<table class="variant-table"><tr><th>Size</th><th>Color</th><th>Stock</th></tr>${p.variants.map(v=>`<tr><td>${v.size}</td><td>${v.color}</td><td class="${v.qty<=p.low?'low':'ok'}">${v.qty} pcs ${v.qty<=p.low?'⚠️':''}</td></tr>`).join('')}</table>
+<small>মোট: <b>${totalQty(p)}</b> pcs</small></div>`).join('')||'<p style="text-align:center;color:#888">কিছু পাওয়া যায়নি</p>';
+}
+function delProduct(id){if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক ডিলিট করতে পারে');return}if(!confirm('ডিলিট করবেন?'))return;DB.products=DB.products.filter(p=>p.id!==id);save();renderAll()}
+function openOrderModal(){
+tempItems=[];renderTempItems();
+const ps=$('oProd');ps.innerHTML=DB.products.map(p=>`<option value="${p.id}">${p.name}</option>`).join('');
+const upd=()=>{const p=DB.products.find(x=>x.id===ps.value);$('oVar').innerHTML=p?p.variants.map(v=>`<option value="${v.id}">${v.size} ${v.color} (${v.qty} pcs)</option>`).join(''):''};
+ps.onchange=upd;upd();openModal('mOrder');
+}
+function addItemToOrder(){
+const p=DB.products.find(x=>x.id===$('oProd').value);if(!p)return;
+const v=p.variants.find(x=>x.id===$('oVar').value);const q=parseInt($('oQty').value)||1;
+if(v.qty<q){alert(`স্টকে মাত্র ${v.qty} pcs আছে (${v.size} ${v.color})!`);return}
+tempItems.push({productId:p.id,variantId:v.id,productName:p.name,variantLabel:v.size+' '+(v.color||''),qty:q,price:p.sell,buy:p.buy||0});
+renderTempItems();
+}
+function renderTempItems(){$('oItems').innerHTML=tempItems.map((t,i)=>`<div class="order-item">${t.productName} [${t.variantLabel}] x ${t.qty} = ৳${t.qty*t.price} <button onclick="tempItems.splice(${i},1);renderTempItems()">✕</button></div>`).join('')||'<small class="mut">এখনো কিছু যোগ হয়নি</small>'}
+function saveOrder(){
+const name=$('oName').value.trim(),phone=$('oPhone').value.trim(),addr=$('oAddr').value.trim();
+if(!name||!phone||!addr){alert('নাম, ফোন, ঠিকানা দিন');return}
+if(!tempItems.length){alert('অন্তত ১টা ড্রেস যোগ করুন');return}
+for(const t of tempItems){const p=DB.products.find(x=>x.id===t.productId);const v=p.variants.find(x=>x.id===t.variantId);if(v.qty<t.qty){alert(`স্টক শেষ: ${t.productName} (${t.variantLabel}) মাত্র ${v.qty} pcs`);return}}
+let total=0;for(const t of tempItems){const p=DB.products.find(x=>x.id===t.productId);const v=p.variants.find(x=>x.id===t.variantId);v.qty-=t.qty;total+=t.qty*t.price}
+const o={id:'OD-'+Date.now().toString().slice(-6),ts:Date.now(),date:today(),customer:name,phone,address:addr,items:[...tempItems],total,steadfastId:$('oStead').value.trim(),status:'Pending',payment:$('oPay').value,note:$('oNote').value};
+DB.orders.unshift(o);
+DB.moves.unshift({id:uid(),date:today(),text:`🧾 অর্ডার ${o.id}: ${name} (${phone}) — ${tempItems.length} আইটেম, ৳${total}`});
+save();closeModal('mOrder');renderAll();go('orders');$('oName').value='';$('oPhone').value='';$('oAddr').value='';$('oStead').value='';alert(`✅ অর্ডার ${o.id} সেভ! স্টক কমে গেছে।`);
+}
+function renderOrders(){
+const q=($('qOrder').value||'').toLowerCase();
+let list=DB.orders.filter(o=>(o.customer+o.phone+o.id+(o.steadfastId||'')+(o.trackingCode||'')).toLowerCase().includes(q));
+if(filterStatus)list=list.filter(o=>o.status===filterStatus);
+$('orderList').innerHTML=list.map(o=>`<div class="card"><div class="row space"><div><b>${o.id}</b> • ${o.date}<br><b>${o.customer}</b> 📞 ${o.phone}<br><small>${o.address}</small></div><span class="status st-${o.status}">${bnStatus(o.status)}</span></div>
+<div style="margin:6px 0">${o.items.map(i=>`• ${i.productName} [${i.variantLabel}] x ${i.qty}<br>`).join('')}</div>
+<div class="row space"><b>মোট: ৳${o.total}</b><small>${o.payment}</small></div>
+<div><small class="mut">Invoice: <b>${o.id}</b> (parcel pathale auto jabe, haate likhte hobe na)</small></div>
+${o.steadfastId?`<div>🚚 Consignment: <b>${o.steadfastId}</b> ${o.trackingCode?`• Tracking: <b>${o.trackingCode}</b>`:''} <a href="https://steadfast.com.bd/t/${o.trackingCode||o.steadfastId}" target="_blank">Track ↗</a></div>`:'<small class="mut">Steadfast এ এখনো পাঠাননি</small>'}
+${o.liveStatus?`<div class="live-status">📡 Live: <b>${o.liveStatus}</b> ${o.liveUpdate?`<small>(${o.liveUpdate})</small>`:''}</div>`:''}
+<div class="flex2" style="margin-top:6px"><select onchange="setStatus('${o.id}',this.value)">${['Pending','Packed','Shipped','Delivered','Cancelled','Returned'].map(s=>`<option ${s===o.status?'selected':''} value="${s}">${bnStatus(s)}</option>`).join('')}</select><input placeholder="Consignment ID" value="${o.steadfastId||''}" onchange="setStead('${o.id}',this.value)"></div>
+<div class="flex2">
+<button class="btn-small btn btn-blue" onclick="trackLive('${o.id}')">🔄 Live Track</button>
+<button class="btn-small btn btn-green" onclick="createSteadfastOrder('${o.id}')">📦 API দিয়ে পাঠান</button>
+</div>
+<button class="btn-small btn btn-gray" onclick="copyOrderReply('${o.id}')">💬 কাস্টমার রিপ্লাই কপি</button>
+${(typeof isStaff==='function'&&isStaff())?'':'<button class="btn-small btn btn-red" onclick="delOrder(\''+o.id+'\')">🗑️ ডিলিট</button>'}
+</div>`).join('')||'<p style="text-align:center;color:#888">কোনো অর্ডার নেই। Facebook মেসেজ পেলেই এখানে যোগ করুন।</p>';
+}
+function bnStatus(s){return {Pending:'পেন্ডিং',Packed:'প্যাকড',Shipped:'স্টেডফাস্টে 🚚',Delivered:'ডেলিভারড ✅',Cancelled:'ক্যানসেল',Returned:'রিটার্ন'}[s]||s}
+function setStatus(id,st){
+const o=DB.orders.find(x=>x.id===id);if(!o)return;
+const old=o.status;o.status=st;
+if((st==='Cancelled'||st==='Returned')&&old!=='Cancelled'&&old!=='Returned'){for(const t of o.items){const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=t.qty}}DB.moves.unshift({id:uid(),date:today(),text:`↩️ ${id} ${bnStatus(st)} — স্টক ফেরত`})}
+save();renderAll();
+}
+function setStead(id,val){const o=DB.orders.find(x=>x.id===id);o.steadfastId=val.trim();if(val.trim()&&o.status==='Pending')o.status='Packed';save();renderAll()}
+function delOrder(id){if(typeof isStaff==='function'&&isStaff()){alert('🔒 শুধু মালিক ডিলিট করতে পারে');return}if(!confirm('ডিলিট করলে স্টক ফেরত আসবে। Sure?'))return;const o=DB.orders.find(x=>x.id===id);if(o&&(o.status!=='Cancelled'&&o.status!=='Returned')){for(const t of o.items){const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=t.qty}}}DB.orders=DB.orders.filter(x=>x.id!==id);save();renderAll()}
+function renderHist(){$('histList').innerHTML=DB.moves.slice(0,100).map(m=>`• ${m.date} — ${m.text}`).join('<br>')}
+function exportJSON(){const blob=new Blob([JSON.stringify(DB,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='baby-stock-'+new Date().toISOString().slice(0,10)+'.json';a.click()}
+function importJSON(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{DB=JSON.parse(r.result);save();renderAll();alert('✅ লোড হয়েছে!')}catch(err){alert('ফাইল ঠিক নেই')}};r.readAsText(f)}
+function exportCSV(){let csv='Product,Code,Size,Color,Qty,Sell\n';DB.products.forEach(p=>p.variants.forEach(v=>{csv+=`"${p.name}","${p.code}","${v.size}","${v.color}",${v.qty},${p.sell}\n`}));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='stock.csv';a.click()}
+function shareWhatsApp(){
+let txt=`🧸 *বেবি শপ স্টক আপডেট* ${new Date().toLocaleDateString('bn-BD')}\n`;
+txt+=`মোট ডিজাইন: ${DB.products.length}, মোট পিস: ${DB.products.reduce((a,p)=>a+totalQty(p),0)}\n\n`;
+DB.products.forEach(p=>{txt+=`▪️ ${p.name} (${p.code}) - মোট ${totalQty(p)} pcs\n`;p.variants.forEach(v=>{txt+=`   ${v.size} ${v.color}: ${v.qty} pcs${v.qty<=p.low?' ⚠️শেষ!':''}\n`})});
+const pend=DB.orders.filter(o=>o.status==='Pending'||o.status==='Packed').length;
+txt+=`\n📦 পেন্ডিং অর্ডার: ${pend}`;
+window.open('https://wa.me/?text='+encodeURIComponent(txt),'_blank');
+}
+/* ===== STEADFAST API + MESSENGER AUTOMATION (v2) ===== */
+function getSteadCreds(){try{return JSON.parse(localStorage.getItem('steadfast_creds')||'{}')}catch(e){return{}}}
+function saveSteadCreds(){
+const c={key:$('sfKey').value.trim(),secret:$('sfSecret').value.trim(),base:($('sfBase').value.trim()||'https://portal.packzy.com/api/v1').replace(/\/$/,'')};
+if(!c.key||!c.secret){alert('Api-Key + Secret-Key দুটোই দিন');return}
+localStorage.setItem('steadfast_creds',JSON.stringify(c));alert('✅ Steadfast API সেভ হয়েছে!');
+}
+function fillSteadCreds(){const c=getSteadCreds();if(c.key&& !$('sfKey').value){$('sfKey').value=c.key;$('sfSecret').value=c.secret||'';$('sfBase').value=c.base||'https://portal.packzy.com/api/v1'}}
+async function steadApi(path,method,body){
+const c=getSteadCreds();
+if(!c.key){alert('আগে Setup পেজে Api-Key বসান');go('more');return null}
+// 1) try proxy first (avoids CORS + hides key), 2) fallback direct
+const urls=[`/api/steadfast${path}`,`${c.base}${path}`];
+let lastErr='';
+for(const u of urls){
+try{
+const headers={'Content-Type':'application/json'};
+if(u.startsWith('http')){headers['Api-Key']=c.key;headers['Secret-Key']=c.secret}
+const r=await fetch(u,{method:method||'GET',headers,body:body?JSON.stringify(body):undefined});
+const j=await r.json().catch(()=>({}));
+if(r.ok||j.status===200)return j;
+lastErr=JSON.stringify(j).slice(0,200);
+}catch(e){lastErr=String(e).slice(0,200)}
+}
+alert('API কল ব্যর্থ।\n'+lastErr+'\n\nTip: server.py proxy চালু করুন (python3 server.py), নাহলে Steadfast dashboard থেকে CORS ব্লক করে।');
+return null;
+}
+async function checkBalance(){
+$('sfBalance').textContent='চেক হচ্ছে...';
+const j=await steadApi('/get_balance','GET');
+if(j)$('sfBalance').innerHTML='💰 ব্যালেন্স: <b>'+(j.current_balance??j.balance??JSON.stringify(j).slice(0,200))+'</b>';
+}
+async function trackLive(orderId){
+const o=DB.orders.find(x=>x.id===orderId);if(!o||!o.steadfastId){alert('আগে Consignment ID বসান');return}
+o.liveStatus='চেক হচ্ছে...';renderOrders();
+const j=await steadApi('/status_by_cid/'+encodeURIComponent(o.steadfastId),'GET');
+if(j){
+const d=j.delivery_status||j.status||j.consignment?.status||JSON.stringify(j).slice(0,150);
+o.liveStatus=d;o.liveUpdate=today();
+// auto-map Steadfast -> local status
+const s=String(d).toLowerCase();
+if(s.includes('deliver'))o.status='Delivered';
+else if(s.includes('cancel'))o.status='Cancelled';
+else if(s.includes('return'))o.status='Returned';
+else if(o.status==='Pending'||o.status==='Packed')o.status='Shipped';
+DB.moves.unshift({id:uid(),date:today(),text:`📡 Live track ${o.id} (${o.steadfastId}): ${d}`});
+save();
+}
+renderAll();
+}
+async function createSteadfastOrder(orderId){
+const o=DB.orders.find(x=>x.id===orderId);if(!o)return;
+if(o.steadfastId&&!confirm('এই অর্ডার আগেই Steadfast এ গেছে ('+o.steadfastId+'). আবার পাঠাবেন?'))return;
+const body={invoice:o.id,recipient_name:o.customer,recipient_phone:o.phone,recipient_address:o.address,cod_amount:o.total,note:(o.note||'')+' '+(o.items.map(i=>i.productName+' x'+i.qty).join(', ')).slice(0,400)};
+if(!confirm(`Steadfast এ পাঠাবেন?\nInvoice: ${o.id}\n${o.customer}, ${o.phone}\nমাল: ${o.items.map(i=>i.productName+' x'+i.qty).join(', ')}\nCOD ৳${o.total}`))return;
+const j=await steadApi('/create_order','POST',body);
+if(j&&j.consignment){
+o.steadfastId=String(j.consignment.consignment_id||'');o.trackingCode=j.consignment.tracking_code||'';
+o.status='Shipped';o.liveStatus=j.consignment.status||'in_review';o.liveUpdate=today();
+DB.moves.unshift({id:uid(),date:today(),text:`📦 Steadfast parcel তৈরি ${o.id} → CID ${o.steadfastId}`});
+save();renderAll();alert(`✅ পাঠানো হয়েছে! CID: ${o.steadfastId}\nTracking: ${o.trackingCode}`);
+}else if(j){alert('Response: '+JSON.stringify(j).slice(0,300))}
+}
+async function bulkSendPending(){
+const list=DB.orders.filter(o=>!o.steadfastId&&(o.status==='Pending'||o.status==='Packed'));
+if(!list.length){alert('পাঠানোর মতো Pending অর্ডার নেই');return}
+if(!confirm(`${list.length}টা অর্ডার একসাথে Steadfast এ পাঠাবেন?`))return;
+const data=list.map(o=>({invoice:o.id,recipient_name:o.customer,recipient_phone:o.phone,recipient_address:o.address,cod_amount:o.total,note:((o.note||'')+' '+o.items.map(i=>i.productName+' x'+i.qty).join(', ')).slice(0,480)}));
+const j=await steadApi('/create_order/bulk-order','POST',{data});
+if(!j){return}
+const rows=j.data||j.consignments||[];
+let ok=0;
+rows.forEach(r=>{
+const o=DB.orders.find(x=>x.id===(r.invoice||''));
+if(o&&(r.consignment_id||r.consignmentId)){o.steadfastId=String(r.consignment_id||r.consignmentId);o.trackingCode=r.tracking_code||r.trackingCode||'';o.status='Shipped';o.liveStatus='in_review';o.liveUpdate=today();ok++}
+});
+DB.moves.unshift({id:uid(),date:today(),text:`📦 Bulk parcel: ${ok}/${list.length}টা পাঠানো হয়েছে`});
+save();renderAll();alert(`✅ ${ok}টা parcel তৈরি! (মোট ${list.length}টা)${ok<list.length?'\nবাকিগুলো Steadfast response এ আসেনি — order list চেক করুন':''}`);
+}
+/* ===== Messenger Quick Reply ===== */
+function findStockForQuery(q){
+q=(q||'').toLowerCase().trim();if(!q)return [];
+const words=q.split(/\s+/);
+return DB.products.map(p=>{
+const hay=(p.name+' '+p.code+' '+p.cat+' '+p.variants.map(v=>v.size+' '+v.color).join(' ')).toLowerCase();
+const score=words.filter(w=>w.length>1&&hay.includes(w)).length;
+return {p,score};
+}).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,3);
+}
+function buildReply(p){
+const lines=p.variants.map(v=>`• ${v.size} ${v.color||''}: ${v.qty>0?`✅ আছে (${v.qty} pcs)`:`❌ শেষ`}`.trim());
+const avail=p.variants.some(v=>v.qty>0);
+const head=avail?`Ji apu, ${p.name} ✅ available ache`:`Sorry apu, ${p.name} ekhon stock out ❌`;
+return `${head}\n${lines.join('\n')}\nদাম: ৳${p.sell}\nOrder korte apnar nam, address + phone number din 📩`;
+}
+let lastReplies=[];
+function renderQuickReply(q){
+const box=$('replyResult');if(!box)return;
+if(!q||q.length<2){box.innerHTML='';return}
+const hits=findStockForQuery(q);
+if(!hits.length){lastReplies=[`Sorry apu, ei design ta ekhon stock e nei. Onno design dekhabo?`];box.innerHTML=`<div class="order-item">পাওয়া যায়নি। বানান বদলে লিখুন (যেমন: ফ্রক / punjabi / romper)।<br><button class="copy-btn" onclick="copyReplyByIndex(0)">Sorry-রিপ্লাই কপি</button></div>`;return}
+lastReplies=hits.map(({p})=>buildReply(p));
+box.innerHTML=hits.map(({p},i)=>{
+const r=lastReplies[i].replace(/</g,'&lt;');
+return `<div class="order-item"><b>${p.name}</b> (${p.code}) — মোট ${totalQty(p)} pcs<div class="reply-box">${r}</div><button class="copy-btn" onclick="copyReplyByIndex(${i})">📋 রিপ্লাই কপি (Messenger এ পেস্ট করুন)</button></div>`;
+}).join('');
+}
+function copyReplyByIndex(i){copyText(lastReplies[i]||'')}
+function copyText(t){navigator.clipboard.writeText(t).then(()=>alert('✅ কপি হয়েছে! Messenger এ পেস্ট করুন')).catch(()=>{prompt('কপি করুন:',t)})}
+function copyOrderReply(orderId){
+const o=DB.orders.find(x=>x.id===orderId);if(!o)return;
+const t=`Ji ${o.customer}, apnar order ${o.id} confirm ✅\n${o.items.map(i=>`• ${i.productName} [${i.variantLabel}] x ${i.qty}`).join('\n')}\nমোট: ৳${o.total} (${o.payment})\n${o.steadfastId?`Steadfast tracking: ${o.trackingCode||o.steadfastId} → https://steadfast.com.bd/t/${o.trackingCode||o.steadfastId}`:'Khub shighroi courier e pathano hobe 🚚'}`;
+copyText(t);
+}
+function exportBotStock(){
+const data={updated:new Date().toISOString(),products:DB.products.map(p=>({name:p.name,code:p.code,price:p.sell,variants:p.variants.map(v=>({size:v.size,color:v.color,qty:v.qty,available:v.qty>0}))}))};
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='bot-stock.json';a.click();
+alert('✅ bot-stock.json ডাউনলোড হয়েছে! ManyChat/SleekFlow এ আপলোড করুন।');
+}
+function copyBotLink(){
+copyText(`BOT RULE (ManyChat/SleekFlow):\n1. Trigger: keyword = product name (যেমন "frock")\n2. Action: External Request GET bot-stock.json\n3. If variant.qty > 0 → reply "Ji apu, ache ✅ dam ৳X"\n4. Else → reply "Sorry, stock out ❌" + One-time Notification ask\n5. 24h window এর মধ্যে উত্তর দিন, Bot হলে "আমি বট" লিখুন`);
+}
+const _oldRenderAll=renderAll;
+/* ===== REPORTS: sales + profit/loss + ad spend ===== */
+let repRange='day';
+function dayStartTs(){const d=new Date();d.setHours(0,0,0,0);return d.getTime()}
+function rangeCutoff(){const n=Date.now();if(repRange==='day')return dayStartTs();if(repRange==='week')return n-7*864e5;if(repRange==='month')return n-30*864e5;return 0}
+function inRange(ts){if(repRange==='all')return true;if(!ts)return false;return ts>=rangeCutoff()}
+function buyOf(it){if(it.buy)return it.buy;const p=DB.products.find(x=>x.id===it.productId);return p?p.buy||0:0}
+function renderReports(){
+if(!$('rSales'))return;
+const list=DB.orders.filter(o=>o.status!=='Cancelled'&&o.status!=='Returned'&&(repRange==='all'?true:o.ts)&&inRange(o.ts));
+let rev=0,cogs=0,chg=0;const byDay={};
+list.forEach(o=>{rev+=o.total||0;chg+=o.charge||0;(o.items||[]).forEach(it=>{cogs+=(buyOf(it)||0)*(it.qty||0)});
+const k=o.ts?new Date(o.ts).toLocaleDateString('bn-BD'):(o.date||'?');
+byDay[k]=byDay[k]||{n:0,t:0};byDay[k].n++;byDay[k].t+=o.total||0});
+const ads=(DB.ads||[]).filter(a=>inRange(a.ts));
+const adSum=ads.reduce((s,a)=>s+(+a.amount||0),0);
+$('rSales').textContent=rev;$('rOrders').textContent=list.length;$('rCogs').textContent=cogs;$('rAds').textContent=adSum;$('rCharge').textContent=chg;
+const pf=rev-cogs-chg-adSum;$('rProfit').textContent=pf;
+$('rProfitBox').style.border=pf<0?'2px solid var(--red)':'2px solid var(--green)';
+$('rProfit').style.color=pf<0?'var(--red)':'var(--green)';
+$('rDays').innerHTML=Object.keys(byDay).map(k=>`• ${k}: ${byDay[k].n}টা অর্ডার = ৳${byDay[k].t}`).join('<br>')||'<small class="mut">এই সময়ে বিক্রি নেই</small>';
+if(!$('adDate').value)$('adDate').value=new Date().toISOString().slice(0,10);
+$('adList').innerHTML=ads.slice(0,30).map(a=>`<div class="order-item">📢 ${a.ch} — ৳${a.amount} <small>(${a.label})</small> <button onclick="delAd('${a.id}')">✕</button></div>`).join('')||'<small class="mut">এই সময়ে এড খরচ নেই</small>';
+}
+function addAd(){
+const amt=+$('adAmt').value||0;if(amt<=0){alert('টাকার পরিমাণ দিন');return}
+const ch=$('adCh').value;
+const dv=$('adDate').value||new Date().toISOString().slice(0,10);
+const ts=new Date(dv+'T12:00:00').getTime();
+DB.ads.unshift({id:uid(),ts,label:new Date(ts).toLocaleDateString('bn-BD'),ch,amount:amt});
+DB.moves.unshift({id:uid(),date:today(),text:`📢 এড খরচ: ${ch} ৳${amt}`});
+save();renderAll();$('adAmt').value='';alert('✅ এড খরচ যোগ হয়েছে');
+}
+function delAd(id){DB.ads=(DB.ads||[]).filter(a=>a.id!==id);save();renderAll()}
+/* ===== CLOUD SYNC — ২ ফোনে live (Supabase, free) ===== */
+let sbClient=null,sbChannel=null,lastPushTs=0,pushTimer=null;
+const deviceId=(()=>{try{let d=localStorage.getItem('device_id');if(!d){d='📱'+Math.random().toString(36).slice(2,7);localStorage.setItem('device_id',d)}return d}catch(e){return '📱'}})();
+/* SaaS config: Vercel deploy er age nicher 2 ta bosan (Supabase Settings → API).
+   anon key public — RLS policy data pahara dey, voy nai. */
+const SB_URL='https://lhpeygdegiiojcdsidlj.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxocGV5Z2RlZ2lpb2pjZHNpZGxqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg1MTIyMDcsImV4cCI6MjEwNDA4ODIwN30.UBCAW7SwyE8rFpUtOQJ7iYGWd5AbpuBdTPfKuV6Z94Q';
+var currentUser=null,currentRole='owner',currentShop='';
+function sbCfg(){if(SB_URL.indexOf('PASTE_')!==0&&SB_KEY.indexOf('PASTE_')!==0)return {url:SB_URL,key:SB_KEY};return getCloudCfg()}
+function getCloudCfg(){try{const c=JSON.parse(localStorage.getItem('cloud_cfg')||'null');if(c&&c.url&&c.key&&c.shop)return c;return null}catch(e){return null}}
+function setCloudStatus(t){if($('cloudStatus'))$('cloudStatus').textContent=t}
+function fillCloudFields(){const c=getCloudCfg();if(!c)return;if($('shopCode')&&!$('shopCode').value)$('shopCode').value=c.shop||'';if($('sbUrl')&&!$('sbUrl').value)$('sbUrl').value=c.url||'';if($('sbKey')&&!$('sbKey').value)$('sbKey').value=c.key||''}
+function saveCloudCfg(){
+const shop=(($('shopCode').value||'').trim().toLowerCase().replace(/[^a-z0-9-]/g,'')||'').slice(0,40);
+const url=($('sbUrl').value||'').trim().replace(/\/$/,'');
+const key=($('sbKey').value||'').trim();
+if(!shop){alert('দোকান কোড দিন (দুই ফোনে একই হবে)');return false}
+if(url.indexOf('supabase.com/dashboard')>=0){alert('Vul URL ❌\n\nEita browser er address bar er link — eita diye connect hobe na.\n\nSupabase er VITORE jan: Project Settings → API পেজে "Project URL" lekha box theke copy korun.\nDekhte amon: https://xyzcompany.supabase.co');return false}
+if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url)){alert('Supabase URL ঠিক না ❌\n\nSettings → API পেজের "Project URL" copy করুন.\nDekhte amon hobe: https://xyz.supabase.co');return false}
+if(key.indexOf('eyJ')!==0){alert('Key ta thik na ❌\n\nSettings → API পেজের "anon public" key copy করুন.\n(eyJ diye suru hoy, onek boro lekha)');return false}
+$('shopCode').value=shop;
+localStorage.setItem('cloud_cfg',JSON.stringify({url,key,shop}));return true;
+}
+function loadScript(src){return new Promise((res,rej)=>{if(window.supabase)return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('Supabase লোড হয়নি — internet চেক করুন'));document.head.appendChild(s)})}
+async function connectCloud(){
+const cfg=sbCfg();
+if(!cfg){showAuth('Admin setup baki: index.html এ SB_URL/SB_KEY বসাতে হবে');return false}
+try{
+setCloudStatus('⏳ কানেক্ট হচ্ছে...');
+await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+if(!sbClient)sbClient=window.supabase.createClient(cfg.url,cfg.key);
+let session=null;try{session=(await sbClient.auth.getSession()).data.session}catch(e){}
+if(!session||!session.user){showAuth('Login করে ঢুকুন');return false}
+if(!currentUser||!currentShop){await afterLogin(session.user);return true}
+return await startSync();
+}catch(e){setCloudStatus('❌ '+sbErrHint(e.message||e));return false}
+}
+async function startSync(){
+const shop=currentShop;if(!shop||!sbClient)return false;
+setCloudStatus('⏳ sync হচ্ছে...');
+if(sbChannel){try{sbClient.removeChannel(sbChannel)}catch(e){}sbChannel=null}
+const r=await sbClient.from('shops').select('data,updated_at,by_whom').eq('id',shop).maybeSingle();
+if(r.error)throw new Error(r.error.message);
+if(r.data&&r.data.data&&r.data.data.products){DB=r.data.data;DB.ads=DB.ads||[];DB.settings=DB.settings||{pin:''};try{localStorage.setItem('baby_stock_v1',JSON.stringify(DB))}catch(e){}lastPushTs=r.data.updated_at||0;renderAll()}
+drainEvents(shop);
+sbChannel=sbClient.channel('shop-'+shop)
+.on('postgres_changes',{event:'UPDATE',schema:'public',table:'shops',filter:'id=eq.'+shop},p=>{
+const d=p.new||{};if((d.updated_at||0)<=lastPushTs)return;
+if(d.data&&d.data.products){DB=d.data;DB.ads=DB.ads||[];DB.settings=DB.settings||{pin:''};try{localStorage.setItem('baby_stock_v1',JSON.stringify(DB))}catch(e){}renderAll();setCloudStatus('☁️ live ✅ — '+(d.by_whom||'অন্য ফোন')+' আপডেট করেছে')}
+})
+.on('postgres_changes',{event:'INSERT',schema:'public',table:'shop_events',filter:'shop_id=eq.'+shop},async p=>{
+try{applyEvent(p.new||{});await sbClient.from('shop_events').delete().eq('id',p.new.id);save();renderAll()}catch(e){}
+})
+.subscribe((st)=>{if(st==='SUBSCRIBED')setCloudStatus('☁️ কানেক্ট ✅ — live')});
+return true;
+}
+function sbErrHint(m){
+m=String(m||'error');
+if(/Failed to fetch|NetworkError|load|network/i.test(m))return m+' → সমাধান: internet চেক করুন';
+if(/relation.*does not exist|Could not find the table|404/i.test(m))return m+' → সমাধান: SQL Editor এ table বানানোর SQL Run করুন (ধাপ ২)';
+if(/JWT|api key|apikey|unauthorized|401|Invalid/i.test(m))return m+' → সমাধান: anon key আবার copy-paste করুন';
+if(/row-level security|RLS|policy/i.test(m))return m+' → সমাধান: SQL Editor এ এই ২ লাইন Run করুন: alter table shops disable row level security; alter table shop_events disable row level security;';
+if(/realtime|replication|publication/i.test(m))return m+' → সমাধান: SQL এর শেষ ২ লাইন (publication) Run করুন';
+return m;
+}
+function pushCloud(now){
+if(!sbClient)return;
+clearTimeout(pushTimer);
+const go=async()=>{
+try{
+const shop=currentShop;if(!shop||!sbClient)return;
+lastPushTs=Date.now();
+const payload={id:shop,data:{products:DB.products,orders:DB.orders,moves:(DB.moves||[]).slice(0,100),ads:(DB.ads||[]),settings:(DB.settings||{pin:''})},updated_at:lastPushTs,by_whom:deviceId};
+if(currentRole==='owner')payload.owner_id=currentUser.id;
+const r=await sbClient.from('shops').upsert(payload);
+if(r.error)throw new Error(r.error.message);
+setCloudStatus('☁️ synced ✅ '+new Date().toLocaleTimeString('bn-BD'));
+if(currentRole==='owner')drainEvents(shop);
+}catch(e){setCloudStatus('❌ sync ব্যর্থ: '+sbErrHint(e.message||e))}
+};
+if(now)go();else pushTimer=setTimeout(go,900);
+}
+async function drainEvents(shop){
+try{
+const r=await sbClient.from('shop_events').select('*').eq('shop_id',shop).limit(20);
+if(r.error||!r.data||!r.data.length)return;
+for(const ev of r.data){try{applyEvent(ev);await sbClient.from('shop_events').delete().eq('id',ev.id)}catch(e){}}
+save();renderAll();
+}catch(e){}
+}
+function disconnectCloud(){try{if(sbChannel&&sbClient)sbClient.removeChannel(sbChannel)}catch(e){}sbChannel=null;sbClient=null;localStorage.removeItem('cloud_cfg');setCloudStatus('☁️ সংযোগ বন্ধ (শুধু এই ফোনে সেভ হচ্ছে)')}
+function applyEvent(e){
+if(!e)return;
+const cid=String(e.consignment_id||''),inv=String(e.invoice||'');
+const o=DB.orders.find(x=>String(x.steadfastId||'')===cid||x.id===inv);
+if(!o)return;
+const st=String(e.status||'');
+o.liveStatus=st;o.liveUpdate=today();
+if(e.delivery_charge!=null)o.charge=+e.delivery_charge||0;
+const s=st.toLowerCase();
+if(s.includes('deliver')&&!s.includes('partial')){o.status='Delivered';DB.moves.unshift({id:uid(),date:today(),text:`✅ ডেলিভারড ${o.id} (webhook) — ৳${o.total}`})}
+else if(s.includes('cancel')){restoreStock(o);o.status='Cancelled';DB.moves.unshift({id:uid(),date:today(),text:`↩️ ক্যানসেল ${o.id} (webhook) — স্টক ফেরত`})}
+else if(s.includes('return')){restoreStock(o);o.status='Returned';DB.moves.unshift({id:uid(),date:today(),text:`↩️ রিটার্ন ${o.id} (webhook) — স্টক ফেরত`})}
+else if(o.status==='Pending'||o.status==='Packed'){o.status='Shipped'}
+}
+function restoreStock(o){(o.items||[]).forEach(t=>{const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=t.qty}})}
+renderAll=function(){DB.settings=DB.settings||{pin:''};_oldRenderAll();fillSteadCreds();fillCloudFields();applyRole();maybeLock();try{renderReports()}catch(e){}if($('qReply')&&$('qReply').value)renderQuickReply($('qReply').value)};
+/* ===== LOGIN / ROLE / APP LOCK (staff vs owner) ===== */
+function getRole(){try{return localStorage.getItem('device_role')||'owner'}catch(e){return 'owner'}}
+function isStaff(){try{if(typeof currentRole==='string')return currentRole==='staff'}catch(e){}return getRole()==='staff'}
+function applyRole(){
+const s=isStaff();
+['n-reports','n-more'].forEach(id=>{const b=$(id);if(b)b.style.display=s?'none':''});
+if(s&&(($('page-reports')&&$('page-reports').classList.contains('active'))||($('page-more')&&$('page-more').classList.contains('active'))))go('home');
+const rl=$('roleLabel');if(rl){try{rl.textContent=currentRole==='admin'?'🛡️ System Admin':(s?'🧑‍💼 স্টাফ':'👑 মালিক')}catch(e){rl.textContent=s?'🧑‍💼 স্টাফ':'👑 মালিক'}}
+}
+function needPin(){return DB.settings&&DB.settings.pin}
+function maybeLock(){const l=$('lockScreen');if(!l)return;if(needPin()&&!sessionStorage.getItem('unlocked')){l.style.display='flex'}else{l.style.display='none'}}
+function unlockApp(){
+if(($('lockPin').value||'')===String(DB.settings.pin)){sessionStorage.setItem('unlocked','1');$('lockPin').value='';maybeLock()}
+else alert('ভুল PIN ❌');
+}
+function setRole(r){
+if(r==='owner'&&needPin()&&!sessionStorage.getItem('unlocked')){
+const p=prompt('মালিক PIN দিন:');if(p!==String(DB.settings.pin)){alert('ভুল PIN ❌');return}
+sessionStorage.setItem('unlocked','1');
+}
+try{localStorage.setItem('device_role',r)}catch(e){}
+applyRole();maybeLock();alert(r==='staff'?'✅ এই ফোন এখন স্টাফ মোডে (হিসাব/সেটআপ বন্ধ)':'✅ এই ফোন এখন মালিক মোডে');
+}
+function tapHeader(){
+if(!currentUser){bootAuth();return}
+if(confirm('Login: '+(currentUser.email||'')+' ('+(currentRole==='owner'?'মালিক':'স্টাফ')+')\n\nLogout করবেন?'))handleLogout();
+}
+function savePin(){
+const np=($('newPin').value||'').trim();
+if(!/^\d{4,6}$/.test(np)){alert('4-6 সংখ্যার PIN দিন');return}
+if(needPin()&&(($('oldPin').value||'').trim()!==String(DB.settings.pin))){alert('পুরানো PIN ভুল ❌');return}
+DB.settings.pin=np;save();maybeLock();$('newPin').value='';$('oldPin').value='';alert('✅ PIN সেভ! এখন থেকে app খুলতে PIN লাগবে (দুই ফোনেই)।');
+}
+function clearPin(){
+if(needPin()&&(prompt('পুরানো PIN দিন:')!==String(DB.settings.pin))){alert('ভুল PIN ❌');return}
+DB.settings.pin='';sessionStorage.setItem('unlocked','1');save();maybeLock();alert('✅ Lock তুলে দেওয়া হয়েছে');
+}
+/* ===== SAAS AUTH (email+password, Supabase Auth) ===== */
+function showAuth(msg){const a=$('authScreen');if(!a)return;a.style.display='flex';if(msg)$('authMsg').textContent=msg}
+function hideAuth(){const a=$('authScreen');if(a)a.style.display='none'}
+async function bootAuth(){
+const cfg=sbCfg();
+if(!cfg){showAuth('Admin setup baki: index.html এ SB_URL/SB_KEY বসাতে হবে');return}
+try{await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2')}
+catch(e){showAuth('Internet চেক করে আবার খুলুন');return}
+if(!sbClient)sbClient=window.supabase.createClient(cfg.url,cfg.key);
+let session=null;try{session=(await sbClient.auth.getSession()).data.session}catch(e){}
+if(session&&session.user){await afterLogin(session.user)}else{showAuth('Login করে ঢুকুন')}
+}
+async function handleLogin(){
+const em=($('authEmail').value||'').trim(),pw=$('authPass').value||'';
+if(!em||!pw){showAuth('Email + password দিন');return}
+showAuth('⏳ ঢুকছি...');
+try{
+await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+const cfg=sbCfg();if(!cfg){showAuth('Admin setup baki');return}
+if(!sbClient)sbClient=window.supabase.createClient(cfg.url,cfg.key);
+const r=await sbClient.auth.signInWithPassword({email:em,password:pw});
+if(r.error)throw new Error(r.error.message);
+await afterLogin(r.data.user);
+}catch(e){showAuth('❌ '+e.message+' (নতুন হলে Signup চাপুন)')}
+}
+async function handleSignup(){
+const em=($('authEmail').value||'').trim(),pw=$('authPass').value||'';
+const shop=(($('authShop').value||'').trim().toLowerCase().replace(/[^a-z0-9-]/g,'')||'').slice(0,40);
+if(!em||pw.length<6){showAuth('Email + কমপক্ষে ৬ অক্ষরের password দিন');return}
+if(!shop){showAuth('দোকান কোড দিন (মালিক আগে Signup করবে, staff একই কোড)');return}
+showAuth('⏳ account বানাচ্ছি...');
+try{
+await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2');
+const cfg=sbCfg();if(!cfg){showAuth('Admin setup baki');return}
+if(!sbClient)sbClient=window.supabase.createClient(cfg.url,cfg.key);
+const r=await sbClient.auth.signUp({email:em,password:pw});
+if(r.error)throw new Error(r.error.message);
+if(!r.data.session){showAuth('✅ account হয়েছে! Email এর confirm link e click করে তারপর Login চাপুন');return}
+await afterLogin(r.data.user);
+}catch(e){showAuth('❌ '+e.message)}
+}
+async function afterLogin(user){
+try{
+currentUser=user;
+let pr=null;
+try{
+const chk=await sbClient.from('profiles').select('role,shop_id').eq('id',user.id).maybeSingle();
+if(chk.error)throw new Error(chk.error.message);
+pr=chk.data;
+}catch(e){pr=null}
+if(!pr){await sbClient.auth.signOut();currentUser=null;showAuth('❌ Account পাওয়া যায়নি — admin/malik ke bolun account banate');return false}
+currentRole=pr.role||'staff';currentShop=pr.shop_id;
+if(!currentShop){await sbClient.auth.signOut();currentUser=null;showAuth('❌ Shop link নাই — admin কে বলুন (admin hole /admin.html ব্যবহার করুন)');return false}
+if(currentRole==='owner'){
+try{
+const s=await sbClient.from('shops').select('id,owner_id').eq('id',currentShop).maybeSingle();
+if(!s.error){
+if(!s.data){await sbClient.from('shops').insert({id:currentShop,owner_id:user.id,data:{products:[],orders:[],moves:[],ads:[],settings:{pin:''}},updated_at:0,by_whom:deviceId});}
+else if(!s.data.owner_id){await sbClient.from('shops').update({owner_id:user.id}).eq('id',currentShop);}
+}
+}catch(e){}
+}
+const snapLocal={products:DB.products||[],orders:DB.orders||[],moves:DB.moves||[],ads:DB.ads||[],settings:DB.settings||{pin:''}};
+const ae=$('accEmail');if(ae)ae.textContent=user.email||'';
+hideAuth();
+await startSync();
+if(currentRole==='owner'&&!DB.products.length&&!DB.orders.length&&(snapLocal.products.length||snapLocal.orders.length)){
+DB.products=snapLocal.products;DB.orders=snapLocal.orders;DB.moves=snapLocal.moves;DB.ads=snapLocal.ads;DB.settings=snapLocal.settings;
+await pushNow();
+}
+renderTeam();
+return true;
+}catch(e){showAuth('❌ '+sbErrHint(e.message||e));return false}
+}
+async function pushNow(){
+const shop=currentShop;if(!shop||!sbClient)return false;
+lastPushTs=Date.now();
+const payload={id:shop,data:{products:DB.products,orders:DB.orders,moves:(DB.moves||[]).slice(0,100),ads:(DB.ads||[]),settings:(DB.settings||{pin:''})},updated_at:lastPushTs,by_whom:deviceId};
+if(currentRole==='owner'&&currentUser)payload.owner_id=currentUser.id;
+const r=await sbClient.from('shops').upsert(payload);
+if(r.error)throw new Error(r.error.message);
+setCloudStatus('☁️ synced ✅ '+new Date().toLocaleTimeString('bn-BD'));
+if(currentRole==='owner')drainEvents(shop);
+return true;
+}
+async function handleLogout(){
+try{if(sbClient)await sbClient.auth.signOut()}catch(e){}
+currentUser=null;currentRole='owner';currentShop='';
+try{if(sbChannel&&sbClient)sbClient.removeChannel(sbChannel)}catch(e){}
+sbChannel=null;sbClient=null;showAuth('Logout হয়েছে — আবার login করুন');
+}
+async function authToken(){try{const s=(await sbClient.auth.getSession()).data.session;return s?s.access_token:''}catch(e){return ''}}
+async function createStaff(){
+const em=($('stEmail').value||'').trim(),pw=$('stPass').value||'';
+if(!em||pw.length<6){alert('Staff email + ৬+ অক্ষরের password দিন');return}
+if(!confirm(em+' কে staff বানাবেন?'))return;
+try{
+const t=await authToken();
+const r=await fetch('/api/admin/users',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+t},body:JSON.stringify({email:em,password:pw,role:'staff',shop_id:currentShop})});
+const j=await r.json().catch(()=>({}));
+if(!r.ok)throw new Error(j.error||'হয়নি');
+$('stEmail').value='';$('stPass').value='';renderTeam();alert('✅ Staff account তৈরি: '+em+'\nEkhon thekei login korte parbe।');
+}catch(e){alert('❌ '+e.message+'\n(Vercel deploy + login থাকতে হবে)')}
+}
+async function renderTeam(){
+const box=$('teamList');if(!box)return;
+if(!currentShop){box.innerHTML='<small class="mut">Shop link নাই</small>';return}
+if(currentRole!=='owner'){box.innerHTML='<small class="mut">শুধু মালিক team দেখতে পারে</small>';return}
+try{
+const r=await sbClient.from('profiles').select('id,email,role').eq('shop_id',currentShop).order('created_at');
+if(r.error)throw new Error(r.error.message);
+box.innerHTML=(r.data||[]).map(m=>`<div class="order-item">👤 ${m.email||''} — <b>${m.role}</b>${m.id===currentUser.id?' (আপনি)':` <button onclick="setMemberRole('${m.id}','${m.role==='owner'?'staff':'owner'}')">${m.role==='owner'?'staff করো':'owner করো'}</button> <button onclick="removeMember('${m.id}')">✕</button>`}</div>`).join('')||'<small>কেউ নেই</small>';
+}catch(e){box.innerHTML='<small>লোড হয়নি: '+e.message+'</small>'}
+}
+async function setMemberRole(uid,role){
+if(!confirm('Role বদলে '+role+' করবেন?'))return;
+const r=await sbClient.from('profiles').update({role}).eq('id',uid).eq('shop_id',currentShop);
+if(r.error){alert('হয়নি: '+r.error.message);return}
+renderTeam();
+}
+async function removeMember(uid){
+if(!confirm('এই member এর access বাদ দিবেন? (login থাকবে, shop দেখবে না)'))return;
+const r=await sbClient.from('profiles').delete().eq('id',uid).eq('shop_id',currentShop);
+if(r.error){alert('হয়নি: '+r.error.message);return}
+renderTeam();
+}
+load();renderAll();
+setTimeout(()=>{try{bootAuth()}catch(e){}},800);
+</script>
+</body>
+</html>
