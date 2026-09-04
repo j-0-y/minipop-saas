@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Brand tokens carried over from the classic app (v1 parity) */
+:root {
+  --pink: #e91e63;
+  --pink-dark: #c2185b;
+  --bg: #fff5f7;
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--bg);
+  color: #2d2d2d;
+}
+
+/* Big touch targets for non-tech + staff users */
+button {
+  min-height: 44px;
+}
+
+input,
+select,
+textarea {
+  font-size: 16px; /* prevents iOS auto-zoom */
+}

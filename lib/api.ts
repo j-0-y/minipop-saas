@@ -1,0 +1,126 @@
+import { getSupabase } from "./supabase";
+import { buildParcelBody } from "./utils";
+import type { Order, Profile, SteadEvent } from "./types";
+
+/**
+ * Client API helpers — existing /api/* contracts 1:1.
+ * Backend (api/*.js) te kono change nai.
+ */
+
+async function authToken(): Promise<string> {
+  try {
+    const sb = getSupabase();
+    if (!sb) return "";
+    const s = (await sb.auth.getSession()).data.session;
+    return s?.access_token || "";
+  } catch {
+    return "";
+  }
+}
+
+interface SteadResp {
+  status?: number;
+  consignment?: { consignment_id?: number | string; tracking_code?: string; status?: string };
+  data?: Array<{
+    invoice?: string;
+    consignment_id?: number | string;
+    consignmentId?: number | string;
+    tracking_code?: string;
+    trackingCode?: string;
+  }>;
+  consignments?: SteadResp["data"];
+  [k: string]: unknown;
+}
+
+/** Steadfast proxy — Vercel env key use kore, browser key lage na. quiet=true hole alert nai. */
+export async function steadApi(
+  path: string,
+  method: "GET" | "POST" = "GET",
+  body?: unknown,
+  quiet = false
+): Promise<SteadResp | null> {
+  try {
+    const r = await fetch(`/api/steadfast${path}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+    const j = (await r.json().catch(() => ({}))) as SteadResp;
+    if (r.ok || j.status === 200) return j;
+    if (!quiet) throw new Error(JSON.stringify(j).slice(0, 200));
+    return null;
+  } catch (e) {
+    if (!quiet) throw e;
+    return null;
+  }
+}
+
+/** Single parcel create — returns {cid, tracking, status} or null */
+export async function createParcel(o: Order): Promise<{
+  cid: string;
+  tracking: string;
+  status: string;
+} | null> {
+  const j = await steadApi("/create_order", "POST", buildParcelBody(o), true);
+  const c = j?.consignment;
+  if (j && c && (c.consignment_id ?? "")) {
+    return {
+      cid: String(c.consignment_id ?? ""),
+      tracking: c.tracking_code || "",
+      status: c.status || "in_review",
+    };
+  }
+  return null;
+}
+
+/** Bulk parcel create — returns matched results */
+export async function bulkParcels(
+  orders: Order[]
+): Promise<Array<{ invoice: string; cid: string; tracking: string }>> {
+  const j = await steadApi(
+    "/create_order/bulk-order",
+    "POST",
+    { data: orders.map(buildParcelBody) },
+    true
+  );
+  if (!j) return [];
+  const rows = Array.isArray(j) ? j : j.data || j.consignments || [];
+  return rows
+    .filter((r) => r && (r.consignment_id || r.consignmentId))
+    .map((r) => ({
+      invoice: r.invoice || "",
+      cid: String(r.consignment_id || r.consignmentId || ""),
+      tracking: r.tracking_code || r.trackingCode || "",
+    }));
+}
+
+/** Admin APIs (service_role diye server check kore) */
+async function adminFetch(path: string, init?: RequestInit): Promise<unknown> {
+  const t = await authToken();
+  const r = await fetch(path, {
+    ...init,
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", ...(init?.headers || {}), Authorization: `Bearer ${t}` },
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((j as { error?: string }).error || "API error");
+  return j;
+}
+
+export const adminApi = {
+  users: () => adminFetch("/api/admin/users") as Promise<Profile[]>,
+  createUser: (p: { email: string; password: string; role: string; shop_id: string | null }) =>
+    adminFetch("/api/admin/users", { method: "POST", body: JSON.stringify(p) }),
+  updateUser: (p: { uid: string; role: string; shop_id: string | null }) =>
+    adminFetch("/api/admin/users", { method: "PUT", body: JSON.stringify(p) }),
+  deleteUser: (uid: string) =>
+    adminFetch(`/api/admin/users?uid=${encodeURIComponent(uid)}`, { method: "DELETE" }),
+  shops: () => adminFetch("/api/admin/shops"),
+  createShop: (p: { id: string; owner_email: string | null }) =>
+    adminFetch("/api/admin/shops", { method: "POST", body: JSON.stringify(p) }),
+  deleteShop: (shop: string) =>
+    adminFetch(`/api/admin/shops?shop=${encodeURIComponent(shop)}`, { method: "DELETE" }),
+};
+
+export type { SteadEvent };
