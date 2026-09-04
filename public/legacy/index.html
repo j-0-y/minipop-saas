@@ -287,6 +287,7 @@ small.mut{color:var(--muted)}
 <h2>🔔 নোটিফিকেশন</h2>
 <div id="notifList"></div>
 <button class="btn btn-gray" onclick="markRead()">✅ সব পড়েছি</button>
+<button class="btn btn-blue" onclick="notify('🔔 Test','Bell kaj korche ✅ — Steadfast event (delivery/cancel) ele ekhane khobor asbe')">🔔 Test বাজান</button>
 </div></div>
 
 <!-- Lightbox -->
@@ -368,7 +369,7 @@ small.mut{color:var(--muted)}
 <div class="flex2"><input id="oQty" type="number" value="1"><button class="btn-small btn btn-blue" onclick="addItemToOrder()">+ যোগ</button></div>
 <div id="oItems"></div>
 <div class="row space" style="margin-top:6px"><small class="mut" id="oItemsTotal">Items total: ৳0</small></div>
-<div><small style="font-size:12px;font-weight:700">💰 COD ৳ (customer দিবে — Steadfast এ যাবে)</small><input id="oCod" type="number" placeholder="auto = items total" oninput="oCodManual=true"></div>
+<div><small style="font-size:12px;font-weight:700">💰 COD ৳ (customer দিবে — Steadfast এ যাবে)</small><input id="oCod" type="number" placeholder="auto (type korlei fix)" oninput="oCodManual=true"></div>
 </div>
 <textarea id="oNote" rows="1" placeholder="নোট (লিখলেই Steadfast এ যাবে, খালি রাখলে যাবে না)"></textarea>
 <label style="font-size:13px;display:block;margin-top:6px"><input type="checkbox" id="oAuto" checked style="width:auto"> 🚚 সেভ করলেই Steadfast এ auto পাঠান</label>
@@ -526,9 +527,14 @@ function shipTable(){try{const s=(DB.settings&&DB.settings.ship)||{};const d={in
 function zoneName(z){return z==='inside'?'ঢাকার ভেতর':(z==='sub'?'সাব-ঢাকা':'ঢাকার বাইরে')}
 function guessZone(addr){
 const a=(addr||'').toLowerCase();
-const sub=['savar','সাভার','gazipur','গাজীপুর','gajipur','narayanganj','নারায়ণগঞ্জ','keraniganj','কেরানীগঞ্জ','munshiganj','মুন্সিগঞ্জ','dhamrai','ধামরাই','tongi','টঙ্গী','fatulla','ফতুল্লা','sonargaon','সোনারগাঁ','rupganj','রূপগঞ্জ','ashulia','আশুলিয়া','sreepur','শ্রীপুর','kaliganj','কালীগঞ্জ','kapasia','কাপাসিয়া'];
-if(sub.some(k=>a.includes(k)))return 'sub';
-if(a.includes('dhaka')||a.includes('ঢাকা'))return 'inside';
+const has=k=>a.includes(k);
+const any=list=>list.some(has);
+// Bandarban/Cox's Bazar e 'bandar' ache — age bad (nahole sub hoye jabe)
+if(any(['bandarban','বান্দরবান','coxsbazar',"cox's bazar",'cox bazar','কক্সবাজার']))return 'outside';
+const sub=['savar','সাভার','gazipur','গাজীপুর','gajipur','narayanganj','নারায়ণগঞ্জ','keraniganj','কেরানীগঞ্জ','munshiganj','মুন্সিগঞ্জ','dhamrai','ধামরাই','tongi','টঙ্গী','fatulla','ফতুল্লা','sonargaon','সোনারগাঁ','rupganj','রূপগঞ্জ','ashulia','আশুলিয়া','sreepur','শ্রীপুর','kaliganj','কালীগঞ্জ','kapasia','কাপাসিয়া','dohar','দোহার','nawabganj','নবাবগঞ্জ','joypara','জয়পাড়া','bandar','বন্দর','chashara','চাষাড়া','siddhirganj','সিদ্ধিরগঞ্জ','zinzira','জিনজিরা','hemayetpur','হেমায়েতপুর','konabari','কোনাবাড়ী','chowrasta','চৌরাস্তা','boardbazar','বোর্ডবাজার','mawna','মাওনা','pubail','পূবাইল','kaliakair','কালিয়াকৈর','araihazar','আড়াইহাজার','mawa','মাওয়া','sreenagar','শ্রীনগর','sirajdikhan','সিরাজদিখান','tongibari','টঙ্গীবাড়ী','birulia','বিরুলিয়া','jahangirnagar','জাহাঙ্গীরনগর'];
+if(any(sub))return 'sub';
+const inside=['dhaka','ঢাকা','mirpur','মিরপুর','uttara','উত্তরা','uttora','gulshan','গুলশান','banani','বনানী','dhanmondi','ধানমন্ডি','mohammadpur','মোহাম্মদপুর','mohakhali','মহাখালী','jatrabari','যাত্রাবাড়ী','wari','ওয়ারী','lalbagh','লালবাগ','tejgaon','তেজগাঁও','motijheel','মতিঝিল','khilgaon','খিলগাঁও','rampura','রামপুরা','badda','বাড্ডা','banasree','বনশ্রী','pallabi','পল্লবী','kafrul','কাফরুল','shahbagh','শাহবাগ','shahbag','শাহবাগ','ramna','রমনা','kotwali','কোতোয়ালি','sutrapur','সূত্রাপুর','demra','ডেমরা','shampur','শ্যামপুর','jurain','জুরাইন','postagola','পোস্তগোলা','matuail','মাতুয়াইল','konapara','কোনাপাড়া','shonir akhra','শনিরআখড়া','kamrangirchar','কামরাঙ্গীরচর','adabor','আদাবর','darussalam','দারুসসালাম','gabtoli','গাবতলী','aminbazar','আমিনবাজার','shyamoli','শ্যামলী','bosila','বসিলা','khilkhet','খিলক্ষেত','vatara','ভাটারা','kurmitola','কুর্মিটোলা','nikunja','নিকুঞ্জ','cantonment','ক্যান্টনমেন্ট','manikdi','মানিকদী','matikata','মাটিকাটা','dohs','ডিওএইচএস','baridhara','বারিধারা','niketon','নিকেতন','gulistan','গুলিস্তান','paltan','পল্টন','sadarghat','সদরঘাট','chawkbazar','চকবাজার','islampur','ইসলামপুর','bangshal','বংশাল','gendaria','গেণ্ডারিয়া','lalmatia','লালমাটিয়া','kalabagan','কলাবাগান','panthapath','পান্থপথ','farmgate','ফার্মগেট','karwan','কারওয়ান','kawran','tejturibazar','নাখালপাড়া','nakhalpara','malibagh','মালিবাগ','shantinagar','শান্তিনগর','moghbazar','মগবাজার','hatirjheel','হাতিরঝিল','hatirjhil','sher-e-bangla','শেরেবাংলা','sher e bangla','agargaon','আগারগাঁও','kazipara','কাজীপাড়া','shewrapra','শেওড়াপাড়া','senpara','সেনপাড়া','rupnagar','রূপনগর','shah ali','শাহআলী','bhashantek','ভাষানটেক','turag','তুরাগ','dakkhin khan','dakhinkhan','দক্ষিণখান','uttarkhan','উত্তরখান','pallabi','shahjahanpur','শাহজাহানপুর','goran','গোড়ান','merul','মেরুল','elephant','এলিফ্যান্ট','kathalbagan','কাঁঠালবাগান','green road','গ্রীনরোড','hazaribagh','হাজারীবাগ','kamalapur','কমলাপুর','sayedabad','সায়েদাবাদ','maniknagar','মানিকনগর','mugda','মুগদা','basabo','বাসাবো','khilgaon','south banasree'];
+if(any(inside))return 'inside';
 return 'outside';
 }
 function addrTyped(){const z=guessZone($('oAddr').value);if($('oZone'))$('oZone').value=z;zoneChanged()}
@@ -546,7 +552,8 @@ DB.settings.ship={inside:{cost:g('sh_ic'),fee:g('sh_if')},sub:{cost:g('sh_sc'),f
 save();renderAll();alert('✅ ডেলিভারি চার্জ সেভ!');
 }
 function fillShip(){const t=shipTable();const m={sh_ic:t.inside.cost,sh_if:t.inside.fee,sh_sc:t.sub.cost,sh_sf:t.sub.fee,sh_oc:t.outside.cost,sh_of:t.outside.fee};Object.keys(m).forEach(k=>{if($(k)&&!$(k).value)$(k).value=m[k]})}
-async function saveOrder(){
+function flushNum(){try{const a=document.activeElement;if(a&&a.type==='number')a.blur()}catch(e){}}
+async function saveOrder(){flushNum();
 const name=$('oName').value.trim(),phone=$('oPhone').value.trim(),addr=$('oAddr').value.trim();
 if(!name||!phone||!addr){alert('নাম, ফোন, ঠিকানা দিন');return}
 if(!tempItems.length){alert('অন্তত ১টা ড্রেস যোগ করুন');return}
@@ -713,7 +720,7 @@ return false;
 async function createSteadfastOrder(orderId){
 const o=DB.orders.find(x=>x.id===orderId);if(!o)return;
 if(o.steadfastId&&!confirm('এই অর্ডার আগেই Steadfast এ গেছে ('+o.steadfastId+'). আবার পাঠাবেন?'))return;
-if(!confirm(`Steadfast এ পাঠাবেন?\nInvoice: ${o.id}\n${o.customer}, ${o.phone}\nমাল: ${o.items.map(i=>i.productName+' x'+i.qty).join(', ')}\nCOD ৳${codOf(o)}`))return;
+flushNum();if(!confirm(`Steadfast এ পাঠাবেন?\nInvoice: ${o.id}\n${o.customer}, ${o.phone}\nমাল: ${o.items.map(i=>i.productName+' x'+i.qty).join(', ')}\nCOD ৳${codOf(o)}\nNote: ${((o.note||'').trim()||'(খালি — যাবে না)').slice(0,80)}`))return;
 const j=await steadApi('/create_order','POST',buildParcelBody(o));
 if(j&&j.consignment){
 o.steadfastId=String(j.consignment.consignment_id||'');o.trackingCode=j.consignment.tracking_code||'';
@@ -725,7 +732,7 @@ save();renderAll();notify('📦 Parcel তৈরি ✅',o.id+' → CID '+o.stea
 async function bulkSendPending(){
 const list=DB.orders.filter(o=>!o.steadfastId&&(o.status==='Pending'||o.status==='Packed'));
 if(!list.length){alert('পাঠানোর মতো Pending অর্ডার নেই');return}
-if(!confirm(`${list.length}টা অর্ডার একসাথে Steadfast এ পাঠাবেন?`))return;
+flushNum();if(!confirm(`${list.length}টা অর্ডার একসাথে Steadfast এ পাঠাবেন?`))return;
 const data=list.map(o=>buildParcelBody(o));
 const j=await steadApi('/create_order/bulk-order','POST',{data});
 if(!j){return}
