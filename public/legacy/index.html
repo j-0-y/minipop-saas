@@ -603,7 +603,7 @@ $('orderList').innerHTML=list.map(o=>`<div class="card"><div class="row space"><
 ${o.steadfastId?`<div>🚚 Consignment: <b>${o.steadfastId}</b> ${o.trackingCode?`• Tracking: <b>${o.trackingCode}</b>`:''} <a href="https://steadfast.com.bd/t/${o.trackingCode||o.steadfastId}" target="_blank">Track ↗</a></div>`:'<small class="mut">Steadfast এ এখনো পাঠাননি</small>'}
 ${o.liveStatus?`<div class="live-status">📡 Live: <b>${o.liveStatus}</b> ${o.liveUpdate?`<small>(${o.liveUpdate})</small>`:''}${o.lastMsg?`<br><small>💬 ${o.lastMsg}</small>`:''}</div>`:''}
 ${(o.incoming&&o.incoming.length)?`<div class="live-status">📦 ফেরত আসছে: +${incomingQty(o)} pcs ${o.status==='Cancelled'?`<button class="btn-small btn btn-green" onclick="receiveReturn('${o.id}')">📥 Return পেয়েছি</button>`:''}</div>`:''}
-<div class="flex2" style="margin-top:6px"><select onchange="setStatus('${o.id}',this.value)">${['Pending','Packed','Shipped','Delivered','Cancelled','Returned'].map(s=>`<option ${s===o.status?'selected':''} value="${s}">${bnStatus(s)}</option>`).join('')}</select><input placeholder="Consignment ID" value="${o.steadfastId||''}" onchange="setStead('${o.id}',this.value)"></div>
+<div class="flex2" style="margin-top:6px"><select onchange="setStatus('${o.id}',this.value)">${['Pending','Packed','Shipped','Delivered','Cancelled','Returned'].map(s=>`<option ${s===o.status?'selected':''} value="${s}">${bnStatus(s)}</option>`).join('')}</select><input placeholder="Consignment ID" value="${o.steadfastId||''}" ${o.steadfastId?'readonly onclick="this.select();try{navigator.clipboard.writeText(this.value);alert(\'✅ CID copy hoyeche!\')}catch(e){}" title="tap = copy (bodlano jabe na)" style="background:#f5f5f5"':'onchange="setStead(\''+o.id+'\',this.value)" title="manual parcel link korte likhun"'}></div>
 <div class="flex2">
 <button class="btn-small btn btn-blue" onclick="trackLive('${o.id}')">🔄 Live Track</button>
 <button class="btn-small btn btn-green" onclick="createSteadfastOrder('${o.id}')">📦 API দিয়ে পাঠান</button>
@@ -741,8 +741,6 @@ async function createSteadfastOrder(orderId){
 const o=DB.orders.find(x=>x.id===orderId);if(!o)return;
 if(o.steadfastId&&!confirm('এই অর্ডার আগেই Steadfast এ গেছে ('+o.steadfastId+'). আবার পাঠাবেন?'))return;
 flushNum();if(!confirm(`Steadfast এ পাঠাবেন?\nInvoice: ${o.id}\n${o.customer}, ${o.phone}\nমাল: ${o.items.map(i=>i.productName+' x'+i.qty).join(', ')}\nCOD ৳${codOf(o)}\nNote: ${((o.note||'').trim()||'(খালি — যাবে না)').slice(0,80)}`))return;
-const j=await steadApi('/create_order','POST',buildParcelBody(o));
-if(j&&j.consignmentems.map(i=>i.productName+' x'+i.qty).join(', ')}\nCOD ৳${codOf(o)}\nNote: ${((o.note||'').trim()||'(খালি — যাবে না)').slice(0,80)}`))return;
 const j=await steadApi('/create_order','POST',buildParcelBody(o));
 if(j&&j.consignment){
 o.steadfastId=String(j.consignment.consignment_id||'');o.trackingCode=j.consignment.tracking_code||'';
@@ -1176,4 +1174,9 @@ if($('pfShop'))$('pfShop').textContent=currentShop||'-';
 function enableBrowserNotif(){try{if(!('Notification' in window)){alert('এই browser এ notification চলে না');return}Notification.requestPermission().then(p=>alert(p==='granted'?'✅ চালু! App খোলা থাকলে খবর পাবেন':'❌ বন্ধ থাকলো'))}catch(e){alert('হয়নি')}}
 function openImg(src){if(!src)return;const v=$('imgView');if(!v)return;$('imgBig').src=src;v.style.display='flex'}
 function closeImg(){const v=$('imgView');if(!v)return;v.style.display='none';$('imgBig').removeAttribute('src')}
-window.addEventListener('pagehide',function(){try{if(localStorage.getItem('remember_me')!=='1
+window.addEventListener('pagehide',function(){try{if(localStorage.getItem('remember_me')!=='1'&&sbClient)sbClient.auth.signOut()}catch(e){}});
+setTimeout(()=>{try{bootAuth()}catch(e){}},800);
+document.addEventListener('wheel',function(){const a=document.activeElement;if(a&&a.type==='number')a.blur()},{passive:true});
+</script>
+</body>
+</html>
