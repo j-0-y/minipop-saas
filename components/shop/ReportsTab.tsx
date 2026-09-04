@@ -1,0 +1,186 @@
+"use client";
+
+import { useState } from "react";
+import { useShop } from "@/hooks/useShop";
+import { codOf, buyOf, uid, todayBn } from "@/lib/utils";
+import { Btn, Card, Stat, Empty, inputCls } from "@/components/ui";
+
+type Range = "day" | "week" | "month" | "all";
+const CHS = ["Facebook Boost", "FB Ad Manager", "TikTok Boost", "Page Admin/Moderator", "অন্যান্য"];
+
+export default function ReportsTab() {
+  const { db, mutate } = useShop();
+  const [range, setRange] = useState<Range>("day");
+  const [ch, setCh] = useState(CHS[0]);
+  const [amt, setAmt] = useState("");
+  const [dt, setDt] = useState("");
+  const [editId, setEditId] = useState<string | null>(null);
+
+  const cutoff = () => {
+    const n = Date.now();
+    if (range === "day") {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      return d.getTime();
+    }
+    if (range === "week") return n - 7 * 864e5;
+    if (range === "month") return n - 30 * 864e5;
+    return 0;
+  };
+  const inR = (ts?: number) => (range === "all" ? true : !!ts && ts >= cutoff());
+
+  const list = db.orders.filter(
+    (o) => o.status !== "Cancelled" && o.status !== "Returned" && (range === "all" ? true : o.ts) && inR(o.ts)
+  );
+  let rev = 0,
+    cogs = 0,
+    chg = 0;
+  const byDay: Record<string, { n: number; t: number }> = {};
+  list.forEach((o) => {
+    rev += Math.max(0, codOf(o) - (o.dcharge || 0));
+    chg += (o.charge != null ? o.charge : o.dcost) || 0;
+    (o.items || []).forEach((it) => {
+      cogs += buyOf(it, db.products) * (it.qty || 0);
+    });
+    const k = o.ts ? new Date(o.ts).toLocaleDateString("bn-BD") : o.date || "?";
+    byDay[k] = byDay[k] || { n: 0, t: 0 };
+    byDay[k].n++;
+    byDay[k].t += codOf(o);
+  });
+  const ads = (db.ads || []).filter((a) => inR(a.ts));
+  const adSum = ads.reduce((s, a) => s + (+a.amount || 0), 0);
+  const pf = rev - cogs - chg - adSum;
+
+  const saveAd = () => {
+    const v = +amt || 0;
+    if (!(v > 0)) {
+      alert("টাকার পরিমাণ দিন");
+      return;
+    }
+    const dv = dt || new Date().toISOString().slice(0, 10);
+    const ts = new Date(dv + "T12:00:00").getTime();
+    mutate((d) => {
+      if (editId) {
+        const a = d.ads.find((x) => x.id === editId);
+        if (a) {
+          a.ch = ch;
+          a.amount = v;
+          a.ts = ts;
+          a.label = new Date(ts).toLocaleDateString("bn-BD");
+        }
+        d.moves.unshift({ id: uid(), date: todayBn(), text: `✏️ এড খরচ এডিট: ${ch} ৳${v}` });
+      } else {
+        d.ads.unshift({
+          id: uid(),
+          ts,
+          label: new Date(ts).toLocaleDateString("bn-BD"),
+          ch,
+          amount: v,
+        });
+        d.moves.unshift({ id: uid(), date: todayBn(), text: `📢 এড খরচ: ${ch} ৳${v}` });
+      }
+    });
+    setEditId(null);
+    setAmt("");
+    alert(editId ? "✅ আপডেট হয়েছে!" : "✅ এড খরচ যোগ হয়েছে");
+  };
+
+  const startEdit = (id: string) => {
+    const a = db.ads.find((x) => x.id === id);
+    if (!a) return;
+    setEditId(id);
+    setCh(a.ch);
+    setAmt(String(a.amount));
+    try {
+      setDt(new Date(a.ts).toISOString().slice(0, 10));
+    } catch {}
+    window.scrollTo(0, 0);
+  };
+
+  const delAd = (id: string) => {
+    mutate((d) => {
+      d.ads = d.ads.filter((a) => a.id !== id);
+    });
+  };
+
+  return (
+    <div>
+      <Card>
+        <h3 className="font-bold">📊 লাভ-ক্ষতি রিপোর্ট</h3>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {(
+            [
+              ["day", "আজ"],
+              ["week", "৭ দিন"],
+              ["month", "৩০ দিন"],
+              ["all", "সব"],
+            ] as Array<[Range, string]>
+          ).map(([r, l]) => (
+            <Btn key={r} small color={range === r ? "pink" : "gray"} onClick={() => setRange(r)}>
+              {l}
+            </Btn>
+          ))}
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-2.5">
+          <Stat num={rev} label="বিক্রি (৳)" />
+          <Stat num={list.length} label="অর্ডার" />
+          <Stat num={cogs} label="কেনা খরচ (৳)" />
+          <Stat num={adSum} label="এড খরচ (৳)" />
+        </div>
+        <div
+          className="mt-2.5 rounded-2xl border-2 bg-white p-3.5 text-center"
+          style={{ borderColor: pf < 0 ? "#d32f2f" : "#2e7d32" }}
+        >
+          <div className="text-2xl font-extrabold" style={{ color: pf < 0 ? "#d32f2f" : "#2e7d32" }}>
+            {pf}
+          </div>
+          <div className="text-xs text-gray-500">নিট প্রফিট (৳) = বিক্রি − কেনা − ডেলিভারি − এড</div>
+        </div>
+        <small className="text-gray-400">
+          ডেলিভারি চার্জ: ৳{chg} (webhook actual ele oitai) • Cancel/Return বাদ
+        </small>
+        <div className="mt-2 text-[13px]">
+          {Object.keys(byDay).map((k) => (
+            <div key={k}>
+              • {k}: {byDay[k].n}টা অর্ডার = ৳{byDay[k].t}
+            </div>
+          ))}
+          {Object.keys(byDay).length === 0 && <Empty text="এই সময়ে বিক্রি নেই" />}
+        </div>
+      </Card>
+
+      <Card className="mt-3">
+        <h3 className="font-bold">📢 এড খরচ এন্ট্রি (প্রতিদিন)</h3>
+        <p className="text-xs text-gray-500">প্রতিদিন রাতে বসান, প্রফিট থেকে auto বাদ যাবে।</p>
+        <div className="flex gap-2">
+          <select className={inputCls} value={ch} onChange={(e) => setCh(e.target.value)}>
+            {CHS.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+          <input
+            className={inputCls}
+            type="number"
+            placeholder="টাকা ৳"
+            value={amt}
+            onChange={(e) => setAmt(e.target.value)}
+          />
+        </div>
+        <input className={inputCls} type="date" value={dt} onChange={(e) => setDt(e.target.value)} />
+        <Btn color="orange" onClick={saveAd}>
+          {editId ? "💾 আপডেট করুন" : "➕ এড খরচ যোগ"}
+        </Btn>
+        <div className="mt-2 text-[13px]">
+          {ads.slice(0, 30).map((a) => (
+            <div key={a.id} className="mt-1.5 rounded-[10px] bg-pink-50 p-2">
+              📢 {a.ch} — ৳{a.amount} <small className="text-gray-400">({a.label})</small>{" "}
+              <button onClick={() => startEdit(a.id)}>✏️</button>{" "}
+              <button onClick={() => delAd(a.id)}>✕</button>
+            </div>
+          ))}
+          {ads.length === 0 && <Empty text="এই সময়ে এড খরচ নেই" />}
+        </div>
+      </Card>
+    </div>
+  );
+}

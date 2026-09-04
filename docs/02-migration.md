@@ -8,7 +8,8 @@
 | 1 | Scaffold (config/lib/types/docs) + hub pages | ✅ done + live |
 | 2 | Auth shell + Home stats (/app) + landing (/) + /login | ✅ done |
 | Routes | `/`=landing, `/login`=login, `/app`=SaaS, `/admin`=secret (unlinked), `/legacy/`=classic | ✅ |
-| 3 | Pages: Stock ✅ → Orders → Reports → Setup | ⏳ stock done, baki cholche |
+| 3 | Pages: Stock ✅ Orders ✅ Reports ✅ Setup ✅ | ✅ done — full shop app React e |
+| 4 | Admin (/admin) React | ⏳ next (classic cholche) |
 | 4 | Admin (/admin) + notif/image parity | ⏳ |
 | 5 | Cutover `/` → new app, `/legacy` backup, docs final | ⏳ |
 

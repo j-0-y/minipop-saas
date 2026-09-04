@@ -1,0 +1,815 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useShop } from "@/hooks/useShop";
+import { useAuth } from "@/hooks/useAuth";
+import { steadApi, createParcel, bulkParcels } from "@/lib/api";
+import {
+  uid,
+  todayBn,
+  codOf,
+  totalQty,
+  guessZone,
+  zoneName,
+  DEFAULT_SHIP,
+  type Zone,
+} from "@/lib/utils";
+import { restoreInto } from "@/lib/stock";
+import type { Order, OrderItem, OrderStatus, Product } from "@/lib/types";
+import { Btn, Card, Modal, Empty, inputCls } from "@/components/ui";
+import ProductImg from "@/components/shared/ProductImg";
+
+const STATUS_COLORS: Record<string, string> = {
+  Pending: "bg-orange-500",
+  Packed: "bg-blue-700",
+  Shipped: "bg-purple-700",
+  Delivered: "bg-green-700",
+  Cancelled: "bg-gray-400",
+  Returned: "bg-red-700",
+};
+const BN: Record<string, string> = {
+  Pending: "পেন্ডিং",
+  Packed: "প্যাকড",
+  Shipped: "স্টেডফাস্টে 🚚",
+  Delivered: "ডেলিভারড ✅",
+  Cancelled: "ক্যানসেল",
+  Returned: "রিটার্ন",
+};
+const ALL_STATUS: OrderStatus[] = ["Pending", "Packed", "Shipped", "Delivered", "Cancelled", "Returned"];
+
+function PImg({ pid, size = 40 }: { pid: string; size?: number }) {
+  const { db } = useShop();
+  const p = db.products.find((x) => x.id === pid);
+  return <ProductImg src={p?.img} size={size} />;
+}
+
+/* ---------------- Quick reply (Messenger 10-sec) ---------------- */
+function QuickReply() {
+  const { db } = useShop();
+  const [q, setQ] = useState("");
+  const hits = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    if (query.length < 2) return [];
+    const words = query.split(/\s+/);
+    return db.products
+      .map((p) => {
+        const hay = (
+          p.name +
+          " " +
+          p.code +
+          " " +
+          p.cat +
+          " " +
+          p.variants.map((v) => v.size + " " + v.color).join(" ")
+        ).toLowerCase();
+        const score = words.filter((w) => w.length > 1 && hay.includes(w)).length;
+        return { p, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3);
+  }, [db.products, q]);
+
+  const reply = (p: Product) => {
+    const lines = p.variants.map(
+      (v) => `• ${v.size} ${v.color || ""}: ${v.qty > 0 ? `✅ আছে (${v.qty} pcs)` : "❌ শেষ"}`.trim()
+    );
+    const avail = p.variants.some((v) => v.qty > 0);
+    return `${avail ? `Ji apu, ${p.name} ✅ available ache` : `Sorry apu, ${p.name} ekhon stock out ❌`}\n${lines.join(
+      "\n"
+    )}\nদাম: ৳${p.sell}\nOrder korte apnar nam, address + phone number din 📩`;
+  };
+
+  const copy = async (t: string) => {
+    try {
+      await navigator.clipboard.writeText(t);
+      alert("✅ কপি হয়েছে! Messenger এ পেস্ট করুন");
+    } catch {
+      prompt("কপি করুন:", t);
+    }
+  };
+
+  return (
+    <Card className="mb-3">
+      <h3 className="font-bold">💬 Messenger Quick Reply</h3>
+      <p className="text-xs text-gray-500">Customer ja jiggesh kore likhun, reply copy kore paste korun.</p>
+      <input
+        className={inputCls}
+        placeholder="যেমন: ফ্রক গোলাপি..."
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      {hits.map(({ p }) => (
+        <div key={p.id} className="mt-2 rounded-[10px] bg-pink-50 p-2 text-sm">
+          <b>{p.name}</b> ({p.code}) — মোট {totalQty(p)} pcs
+          <br />
+          <Btn small color="green" className="mt-1" onClick={() => copy(reply(p))}>
+            📋 রিপ্লাই কপি
+          </Btn>
+        </div>
+      ))}
+    </Card>
+  );
+}
+
+/* ---------------- Order modal (create + edit) ---------------- */
+interface DraftItem extends OrderItem {}
+
+function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () => void }) {
+  const { db, mutate, notify } = useShop();
+  const [name, setName] = useState(editing?.customer || "");
+  const [phone, setPhone] = useState(editing?.phone || "");
+  const [addr, setAddr] = useState(editing?.address || "");
+  const [pay, setPay] = useState(editing?.payment || "COD");
+  const [stead, setStead] = useState(editing?.steadfastId || "");
+  const [note, setNote] = useState(editing?.note || "");
+  const [zone, setZone] = useState<Zone>((editing?.zone as Zone) || "outside");
+  const [zoneTouched, setZoneTouched] = useState(!!editing);
+  const [items, setItems] = useState<DraftItem[]>(
+    editing ? JSON.parse(JSON.stringify(editing.items || [])) : []
+  );
+  const [cod, setCod] = useState(editing ? String(codOf(editing)) : "");
+  const [codManual, setCodManual] = useState(!!editing);
+  const [autoSend, setAutoSend] = useState(!editing);
+  const [busy, setBusy] = useState(false);
+  const [pid, setPid] = useState(db.products[0]?.id || "");
+  const [vid, setVid] = useState("");
+  const [qty, setQty] = useState("1");
+
+  const prod = db.products.find((p) => p.id === pid);
+  const ship = { ...DEFAULT_SHIP, ...(db.settings?.ship || {}) };
+  const total = items.reduce((a, x) => a + x.qty * x.price, 0);
+  const fee = ship[zone]?.fee || 0;
+  const codVal = cod === "" ? total + fee : +cod || 0;
+
+  const addItem = () => {
+    const p = db.products.find((x) => x.id === pid);
+    const v = p?.variants.find((x) => x.id === (vid || p?.variants[0]?.id || ""));
+    const n = parseInt(qty) || 1;
+    if (!p || !v) {
+      alert("Dress select korun");
+      return;
+    }
+    if (v.qty < n) {
+      alert(`স্টকে মাত্র ${v.qty} pcs আছে (${v.size} ${v.color})!`);
+      return;
+    }
+    setItems((rs) => [
+      ...rs,
+      {
+        productId: p.id,
+        variantId: v.id,
+        productName: p.name,
+        variantLabel: `${v.size} ${v.color || ""}`.trim(),
+        qty: n,
+        price: p.sell,
+        buy: p.buy || 0,
+      },
+    ]);
+  };
+
+  const removeItem = (i: number) => setItems((rs) => rs.filter((_, j) => j !== i));
+
+  const onAddr = (v: string) => {
+    setAddr(v);
+    if (!zoneTouched) setZone(guessZone(v));
+  };
+
+  const save = async () => {
+    if (!name.trim() || !phone.trim() || !addr.trim()) {
+      alert("নাম, ফোন, ঠিকানা দিন");
+      return;
+    }
+    if (!items.length) {
+      alert("অন্তত ১টা ড্রেস যোগ করুন");
+      return;
+    }
+    setBusy(true);
+    try {
+      if (editing) {
+        // restore old, validate, deduct new
+        const orig: OrderItem[] = JSON.parse(JSON.stringify(editing.items || []));
+        let ok = true;
+        let msg = "";
+        for (const t of items) {
+          const p = db.products.find((x) => x.id === t.productId);
+          const v = p?.variants.find((x) => x.id === t.variantId);
+          const back = orig
+            .filter((o) => o.productId === t.productId && o.variantId === t.variantId)
+            .reduce((a, o) => a + o.qty, 0);
+          if (!v || v.qty + back < t.qty) {
+            ok = false;
+            msg = `স্টক শেষ: ${t.productName} (${t.variantLabel})`;
+            break;
+          }
+        }
+        if (!ok) {
+          alert(msg);
+          setBusy(false);
+          return;
+        }
+        const z = zone;
+        const nt = note.trim();
+        mutate((d) => {
+          const o = d.orders.find((x) => x.id === editing.id);
+          if (!o) return;
+          restoreInto(d, orig);
+          // deduct new
+          for (const t of items) {
+            const p = d.products.find((x) => x.id === t.productId);
+            const v = p?.variants.find((x) => x.id === t.variantId);
+            if (v) v.qty -= t.qty;
+          }
+          o.customer = name.trim();
+          o.phone = phone.trim();
+          o.address = addr.trim();
+          o.payment = pay;
+          o.note = note;
+          o.steadfastId = stead.trim();
+          o.items = JSON.parse(JSON.stringify(items));
+          o.total = total;
+          o.cod = codVal;
+          o.zone = z;
+          o.dcost = ship[z].cost;
+          o.dcharge = ship[z].fee;
+          d.moves.unshift({
+            id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+            date: new Date().toLocaleString("bn-BD"),
+            text: `✏️ অর্ডার এডিট ${o.id}: ${name.trim()} — মোট ৳${total}, COD ৳${codVal}`,
+          });
+        });
+        onClose();
+        alert(
+          stead.trim()
+            ? `✅ আপডেট হয়েছে!\n⚠️ Steadfast parcel (CID: ${stead.trim()}) dashboard থেকে বদলে নিন।`
+            : `✅ অর্ডার ${editing.id} আপডেট হয়েছে!`
+        );
+      } else {
+        const id = "OD-" + Date.now().toString().slice(-6);
+        const z = zone;
+        const nt = note.trim();
+        const order: Order = {
+          id,
+          ts: Date.now(),
+          date: new Date().toLocaleString("bn-BD"),
+          customer: name.trim(),
+          phone: phone.trim(),
+          address: addr.trim(),
+          items: JSON.parse(JSON.stringify(items)),
+          total,
+          cod: codVal,
+          zone: z,
+          dcost: ship[z].cost,
+          dcharge: ship[z].fee,
+          steadfastId: stead.trim(),
+          status: "Pending",
+          payment: pay,
+          note,
+        };
+        void nt;
+        mutate((d) => {
+          for (const t of items) {
+            const p = d.products.find((x) => x.id === t.productId);
+            const v = p?.variants.find((x) => x.id === t.variantId);
+            if (v) v.qty -= t.qty;
+          }
+          d.orders.unshift(order);
+          d.moves.unshift({
+            id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+            date: new Date().toLocaleString("bn-BD"),
+            text: `🧾 অর্ডার ${id}: ${name.trim()} — ${items.length} আইটেম, ৳${total}`,
+          });
+        });
+        onClose();
+        if (autoSend && !stead.trim()) {
+          const r = await createParcel({ ...order, note });
+          if (r) {
+            mutate((d) => {
+              const o = d.orders.find((x) => x.id === id);
+              if (!o) return;
+              o.steadfastId = r.cid;
+              o.trackingCode = r.tracking;
+              o.status = "Shipped";
+              o.liveStatus = r.status;
+              o.liveUpdate = new Date().toLocaleString("bn-BD");
+              d.moves.unshift({
+                id: `${Date.now().toString(36)}x`,
+                date: new Date().toLocaleString("bn-BD"),
+                text: `📦 Auto parcel ${id} → CID ${r.cid}`,
+              });
+            });
+            notify("📦 Parcel তৈরি ✅", `${id} → Steadfast CID ${r.cid}`);
+            alert(`✅ অর্ডার ${id} সেভ + parcel পাঠানো! (CID: ${r.cid})`);
+          } else {
+            notify("⚠️ Parcel যায়নি", `${id} — সবুজ বাটনে পাঠান`);
+            alert(`✅ অর্ডার ${id} সেভ!\n⚠️ Parcel auto যায়নি — সবুজ বাটনে পাঠান।`);
+          }
+        } else {
+          alert(`✅ অর্ডার ${id} সেভ! স্টক কমে গেছে।`);
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/50 sm:items-center">
+      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-[18px] bg-white p-4 pb-8">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-lg font-extrabold">{editing ? `✏️ অর্ডার এডিট: ${editing.id}` : "🧾 নতুন অর্ডার (Facebook)"}</h2>
+          <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100">
+            ✕
+          </button>
+        </div>
+        {editing?.steadfastId && (
+          <p className="mb-2 rounded-lg bg-yellow-50 p-2 text-xs text-yellow-800">
+            ⚠️ Parcel পাঠানো হয়ে গেছে (CID: {editing.steadfastId}) — এখানে বদলালে Steadfast dashboard থেকেও বদলে নিন।
+          </p>
+        )}
+        <input className={inputCls} placeholder="কাস্টমার নাম *" value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="flex gap-2">
+          <input className={inputCls} placeholder="ফোন * 01XXXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <select className={inputCls} value={pay} onChange={(e) => setPay(e.target.value)}>
+            {["COD", "bKash", "Nagad", "Rocket", "Bank", "Advance+DUE"].map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </div>
+        <textarea className={inputCls} rows={2} placeholder="ঠিকানা *" value={addr} onChange={(e) => onAddr(e.target.value)} />
+        <div className="flex gap-2">
+          <select
+            className={inputCls}
+            value={zone}
+            onChange={(e) => {
+              setZone(e.target.value as Zone);
+              setZoneTouched(true);
+            }}
+          >
+            <option value="inside">ঢাকার ভেতর</option>
+            <option value="sub">সাব-ঢাকা</option>
+            <option value="outside">ঢাকার বাইরে</option>
+          </select>
+          <div className="flex-1 self-center text-xs text-gray-400">
+            ডেলিভারি ফি ৳{fee} (কাস্টমার) • খরচ ৳{ship[zone]?.cost || 0}
+          </div>
+        </div>
+        <input
+          className={inputCls}
+          placeholder="Steadfast Consignment ID (পরে বসালেও হবে)"
+          value={stead}
+          onChange={(e) => setStead(e.target.value)}
+        />
+        <div className="rounded-xl bg-pink-50 p-2">
+          <h3 className="text-sm font-bold">কোন ড্রেস নিল?</h3>
+          <select className={inputCls} value={pid} onChange={(e) => { setPid(e.target.value); setVid(""); }}>
+            {db.products.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <select className={inputCls} value={vid} onChange={(e) => setVid(e.target.value)}>
+            {(prod?.variants || []).map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.size} {v.color} ({v.qty} pcs)
+              </option>
+            ))}
+          </select>
+          {prod && (
+            <div className="my-1 text-sm text-gray-500">
+              <b>{prod.name}</b> — মোট {prod.variants.reduce((a, v) => a + v.qty, 0)} pcs • ৳{prod.sell}
+            </div>
+          )}
+          <div className="flex gap-2">
+            <input className={inputCls} type="number" value={qty} onChange={(e) => setQty(e.target.value)} />
+            <Btn small color="blue" onClick={addItem}>
+              + যোগ
+            </Btn>
+          </div>
+          <div>
+            {items.map((t, i) => (
+              <div key={i} className="mt-1.5 rounded-[10px] bg-white p-2 text-[13px]">
+                {t.productName} [{t.variantLabel}] x {t.qty} = ৳{t.qty * t.price}{" "}
+                <button onClick={() => removeItem(i)}>✕</button>
+              </div>
+            ))}
+            {items.length === 0 && <small className="text-gray-400">এখনো কিছু যোগ হয়নি</small>}
+          </div>
+          <div className="mt-1 text-xs text-gray-500">
+            Items: ৳{total} + ডেলিভারি ৳{fee}
+          </div>
+          <div className="mt-1">
+            <small className="text-xs font-bold">💰 COD ৳ (customer দিবে — Steadfast এ যাবে)</small>
+            <input
+              className={inputCls}
+              type="number"
+              placeholder={`auto = ${total + fee}`}
+              value={cod}
+              onChange={(e) => {
+                setCod(e.target.value);
+                setCodManual(true);
+              }}
+            />
+          </div>
+        </div>
+        <textarea
+          className={inputCls}
+          rows={1}
+          placeholder="নোট (লিখলেই Steadfast এ যাবে, খালি রাখলে যাবে না)"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        {!editing && (
+          <label className="mt-1 block text-[13px]">
+            <input
+              type="checkbox"
+              className="mr-1 h-4 w-4 align-middle"
+              checked={autoSend}
+              onChange={(e) => setAutoSend(e.target.checked)}
+            />{" "}
+            🚚 সেভ করলেই Steadfast এ auto পাঠান
+          </label>
+        )}
+        <div className="mt-2">
+          <Btn onClick={save}>{busy ? "⏳..." : editing ? "💾 আপডেট করুন" : "✅ অর্ডার সেভ (স্টক অটো কমবে)"}</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- Orders tab ---------------- */
+export default function OrdersTab() {
+  const { db, mutate, notify } = useShop();
+  const { role } = useAuth();
+  const staff = role === "staff";
+  const [q, setQ] = useState("");
+  const [f, setF] = useState<string>("");
+  const [modal, setModal] = useState(false);
+  const [editing, setEditing] = useState<Order | null>(null);
+
+  const list = db.orders.filter((o) => {
+    const hay = (o.customer + o.phone + o.id + (o.steadfastId || "") + (o.trackingCode || "")).toLowerCase();
+    if (q.trim() && !hay.includes(q.trim().toLowerCase())) return false;
+    if (f && o.status !== f) return false;
+    return true;
+  });
+
+  const openNew = () => {
+    setEditing(null);
+    setModal(true);
+  };
+  const openEdit = (o: Order) => {
+    setEditing(o);
+    setModal(true);
+  };
+
+  const setStatus = (o: Order, st: Order["status"]) => {
+    if (st === o.status) return;
+    if (st === "Cancelled") {
+      mutate((d) => {
+        const x = d.orders.find((y) => y.id === o.id);
+        if (!x || x.status === "Cancelled" || x.status === "Returned") return;
+        if (!x.steadfastId) {
+          restoreInto(d, x.items);
+          x.status = "Cancelled";
+          d.moves.unshift({ id: `${Date.now()}c`, date: new Date().toLocaleString("bn-BD"), text: `↩️ ক্যানসেল ${x.id} — স্টক ফেরত` });
+        } else {
+          x.incoming = JSON.parse(JSON.stringify(x.items || []));
+          x.status = "Cancelled";
+          const n = (x.incoming || []).reduce((a, t) => a + t.qty, 0);
+          d.moves.unshift({ id: `${Date.now()}c`, date: new Date().toLocaleString("bn-BD"), text: `↩️ ক্যানসেল ${x.id} — ফেরত আসছে (+${n})` });
+          setTimeout(() => notify("⚠️ ক্যানসেল", `${x.id}: ${n} pcs ফেরত আসছে`), 0);
+        }
+      });
+      return;
+    }
+    if (st === "Returned") {
+      receive(o.id);
+      return;
+    }
+    mutate((d) => {
+      const x = d.orders.find((y) => y.id === o.id);
+      if (x) x.status = st;
+    });
+  };
+
+  const receive = (id: string) => {
+    mutate((d) => {
+      const o = d.orders.find((x) => x.id === id);
+      if (!o) return;
+      const inc = o.incoming || [];
+      if (inc.length) {
+        restoreInto(d, inc);
+        const n = inc.reduce((a, t) => a + t.qty, 0);
+        o.incoming = [];
+        o.status = "Returned";
+        d.moves.unshift({ id: `${Date.now()}r`, date: new Date().toLocaleString("bn-BD"), text: `📥 রিটার্ন হাতে পেলেন ${id} (+${n} pcs)` });
+        setTimeout(() => notify("📥 রিটার্ন হাতে পেয়েছেন", `${id}: +${n} pcs stock এ`), 0);
+      } else {
+        if (!o.steadfastId) restoreInto(d, o.items);
+        o.status = "Returned";
+      }
+    });
+  };
+
+  const del = (o: Order) => {
+    if (!confirm("ডিলিট করলে স্টক ফেরত আসবে। Sure?")) return;
+    mutate((d) => {
+      const x = d.orders.find((y) => y.id === o.id);
+      if (x && x.status !== "Cancelled" && x.status !== "Returned") {
+        restoreInto(d, x.items);
+        restoreInto(d, x.incoming || []);
+      }
+      d.orders = d.orders.filter((y) => y.id !== o.id);
+    });
+  };
+
+  const setCod = (o: Order, v: string) => {
+    const n = parseInt(v);
+    if (!(n > 0)) {
+      alert("সঠিক টাকা দিন");
+      return;
+    }
+    mutate((d) => {
+      const x = d.orders.find((y) => y.id === o.id);
+      if (x) x.cod = n;
+    });
+  };
+
+  const setStead = (o: Order, v: string) => {
+    mutate((d) => {
+      const x = d.orders.find((y) => y.id === o.id);
+      if (!x) return;
+      x.steadfastId = v.trim();
+      if (v.trim() && x.status === "Pending") x.status = "Packed";
+    });
+  };
+
+  const track = async (o: Order) => {
+    if (!o.steadfastId) {
+      alert("আগে Consignment ID বসান");
+      return;
+    }
+    const j = await steadApi(`/status_by_cid/${encodeURIComponent(o.steadfastId)}`, "GET");
+    if (!j) {
+      alert("Track ব্যর্থ — key/balance চেক করুন");
+      return;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const d = (j as any).delivery_status || (j as any).status || "";
+    mutate((dd) => {
+      const x = dd.orders.find((y) => y.id === o.id);
+      if (!x) return;
+      x.liveStatus = String(d);
+      x.liveUpdate = new Date().toLocaleString("bn-BD");
+      const s = String(d).toLowerCase();
+      if (s.includes("deliver") && x.status !== "Delivered") x.status = "Delivered";
+      else if ((s.includes("cancel") || s.includes("return")) && x.status !== "Cancelled" && x.status !== "Returned") {
+        if (x.steadfastId) x.incoming = JSON.parse(JSON.stringify(x.items || []));
+        else restoreInto(dd, x.items);
+        x.status = "Cancelled";
+      } else if (x.status === "Pending" || x.status === "Packed") x.status = "Shipped";
+    });
+    alert(`📡 ${o.id}: ${d}`);
+  };
+
+  const sendOne = async (o: Order) => {
+    if (o.steadfastId && !confirm(`আগেই গেছে (${o.steadfastId})। আবার পাঠাবেন?`)) return;
+    if (!confirm(`Steadfast এ পাঠাবেন?\n${o.customer}\nমাল: ${o.items.map((i) => i.productName + " x" + i.qty).join(", ")}\nCOD ৳${codOf(o)}`)) return;
+    const r = await createParcel(o);
+    if (!r) {
+      alert("পাঠানো যায়নি — key/balance চেক করুন");
+      return;
+    }
+    mutate((d) => {
+      const x = d.orders.find((y) => y.id === o.id);
+      if (!x) return;
+      x.steadfastId = r.cid;
+      x.trackingCode = r.tracking;
+      x.status = "Shipped";
+      x.liveStatus = r.status;
+      x.liveUpdate = new Date().toLocaleString("bn-BD");
+    });
+    notify("📦 Parcel তৈরি ✅", `${o.id} → CID ${r.cid}`);
+    alert(`✅ পাঠানো হয়েছে! CID: ${r.cid}`);
+  };
+
+  const bulk = async () => {
+    const pend = db.orders.filter((o) => !o.steadfastId && (o.status === "Pending" || o.status === "Packed"));
+    if (!pend.length) {
+      alert("পাঠানোর মতো Pending অর্ডার নেই");
+      return;
+    }
+    if (!confirm(`${pend.length}টা অর্ডার একসাথে পাঠাবেন?`)) return;
+    const rows = await bulkParcels(pend);
+    let ok = 0;
+    mutate((d) => {
+      rows.forEach((r) => {
+        const x = d.orders.find((y) => y.id === r.invoice);
+        if (!x) return;
+        x.steadfastId = r.cid;
+        x.trackingCode = r.tracking;
+        x.status = "Shipped";
+        x.liveStatus = "in_review";
+        x.liveUpdate = new Date().toLocaleString("bn-BD");
+        ok++;
+      });
+      d.moves.unshift({
+        id: `${Date.now()}b`,
+        date: new Date().toLocaleString("bn-BD"),
+        text: `📦 Bulk parcel: ${ok}/${pend.length}টা`,
+      });
+    });
+    if (ok) notify("📦 Bulk parcel ✅", `${ok}টা পাঠানো হয়েছে`);
+    alert(`✅ ${ok}টা parcel তৈরি! (মোট ${pend.length}টা)`);
+  };
+
+  const copyReply = async (o: Order) => {
+    const t =
+      `Ji ${o.customer}, apnar order ${o.id} confirm ✅\n` +
+      o.items.map((i) => `• ${i.productName} [${i.variantLabel}] x ${i.qty}`).join("\n") +
+      `\nমোট: ৳${codOf(o)} (মাল ৳${Math.max(0, codOf(o) - (o.dcharge || 0))} + ডেলিভারি ৳${o.dcharge || 0}) (${o.payment})` +
+      (o.steadfastId
+        ? `\nSteadfast tracking: ${o.trackingCode || o.steadfastId} → https://steadfast.com.bd/t/${o.trackingCode || o.steadfastId}`
+        : "\nKhub shighroi courier e pathano hobe 🚚");
+    try {
+      await navigator.clipboard.writeText(t);
+      alert("✅ কপি হয়েছে!");
+    } catch {
+      prompt("কপি করুন:", t);
+    }
+  };
+
+  return (
+    <div>
+      <QuickReply />
+      <input
+        className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-white p-2.5"
+        placeholder="🔎 খুঁজুন: কাস্টমার, ফোন, Tracking ID..."
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      <div className="mt-2">
+        <Btn onClick={openNew}>➕ নতুন অর্ডার (Facebook মেসেজ থেকে)</Btn>
+        <Btn color="green" className="mt-2" onClick={bulk}>
+          📦 সব Pending একসাথে Steadfast এ পাঠান
+        </Btn>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {["", ...ALL_STATUS].map((s) => (
+          <Btn key={s || "all"} small color={f === s ? "pink" : "gray"} onClick={() => setF(s)}>
+            {s === "" ? "সব" : s === "Shipped" ? "Steadfast 🚚" : BN[s]}
+          </Btn>
+        ))}
+      </div>
+
+      <div className="mt-2">
+        {list.length === 0 && <Empty text="কোনো অর্ডার নেই। Facebook মেসেজ পেলেই যোগ করুন।" />}
+        {list.map((o) => {
+          const inc = (o.incoming || []).reduce((a, t) => a + t.qty, 0);
+          return (
+            <Card key={o.id} className="mb-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-sm">
+                  <b>{o.id}</b> • {o.date}
+                  <br />
+                  <b>{o.customer}</b> 📞 {o.phone}
+                  <br />
+                  <small className="text-gray-400">{o.address}</small>
+                </div>
+                <span className={`flex-none rounded-full px-2 py-0.5 text-[11px] font-bold text-white ${STATUS_COLORS[o.status]}`}>
+                  {BN[o.status]}
+                </span>
+              </div>
+              <div className="mt-1.5">
+                {o.items.map((i, j) => {
+                  const p = db.products.find((x) => x.id === i.productId);
+                  return (
+                    <div key={j} className="my-0.5 flex items-center gap-1.5">
+                      <ProductImg src={p?.img} size={40} />
+                      <div className="text-sm">
+                        • {i.productName} [{i.variantLabel}] x {i.qty}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-1 flex items-center justify-between">
+                <b>মোট: ৳{o.total}</b>
+                <small className="text-gray-400">{o.payment}</small>
+              </div>
+              <div className="mt-1 text-sm">
+                <small>💰 COD ৳: </small>
+                <input
+                  type="number"
+                  className="inline-block w-[110px] rounded-lg border border-pink-200 p-1.5"
+                  defaultValue={codOf(o)}
+                  key={o.id + "-" + codOf(o)}
+                  onBlur={(e) => {
+                    if (+e.target.value !== codOf(o)) setCod(o, e.target.value);
+                  }}
+                />
+              </div>
+              <div className="text-xs text-gray-400">
+                🚚 {o.zone === "inside" ? "ঢাকার ভেতর" : o.zone === "sub" ? "সাব-ঢাকা" : "ঢাকার বাইরে"} •
+                ডেলিভারি ফি ৳{o.dcharge || 0}
+              </div>
+              <div className="text-xs text-gray-400">
+                Invoice: <b>{o.id}</b>
+              </div>
+              {o.steadfastId ? (
+                <div className="text-sm">
+                  🚚 Consignment: <b>{o.steadfastId}</b>{" "}
+                  {o.trackingCode ? (
+                    <>
+                      • Tracking: <b>{o.trackingCode}</b>
+                    </>
+                  ) : null}{" "}
+                  <a
+                    href={`https://steadfast.com.bd/t/${o.trackingCode || o.steadfastId}`}
+                    target="_blank"
+                    className="text-blue-700 underline"
+                  >
+                    Track ↗
+                  </a>
+                </div>
+              ) : (
+                <small className="text-gray-400">Steadfast এ এখনো পাঠাননি</small>
+              )}
+              {o.liveStatus && (
+                <div className="mt-1.5 rounded-lg bg-purple-50 p-2 text-xs">
+                  📡 Live: <b>{o.liveStatus}</b> {o.liveUpdate && <small>({o.liveUpdate})</small>}
+                  {o.lastMsg && (
+                    <>
+                      <br />
+                      <small>💬 {o.lastMsg}</small>
+                    </>
+                  )}
+                </div>
+              )}
+              {inc > 0 && (
+                <div className="mt-1.5 rounded-lg bg-purple-50 p-2 text-xs">
+                  📦 ফেরত আসছে: +{inc} pcs{" "}
+                  {o.status === "Cancelled" && (
+                    <Btn small color="green" onClick={() => receive(o.id)}>
+                      📥 Return পেয়েছি
+                    </Btn>
+                  )}
+                </div>
+              )}
+              <div className="mt-1.5 flex gap-2">
+                <select
+                  className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-white p-2.5"
+                  value={o.status}
+                  onChange={(e) => setStatus(o, e.target.value as OrderStatus)}
+                >
+                  {ALL_STATUS.map((s) => (
+                    <option key={s} value={s}>
+                      {BN[s]}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-white p-2.5"
+                  placeholder="Consignment ID"
+                  defaultValue={o.steadfastId || ""}
+                  key={o.id + "-cid"}
+                  onBlur={(e) => {
+                    if (e.target.value.trim() !== (o.steadfastId || "")) setStead(o, e.target.value);
+                  }}
+                />
+              </div>
+              <div className="mt-1.5 flex gap-1.5">
+                <Btn small color="blue" onClick={() => track(o)}>
+                  🔄 Live Track
+                </Btn>
+                <Btn small color="green" onClick={() => sendOne(o)}>
+                  📦 API দিয়ে পাঠান
+                </Btn>
+              </div>
+              <div className="mt-1.5 flex gap-1.5">
+                {!staff && (
+                  <Btn small color="blue" onClick={() => openEdit(o)}>
+                    ✏️ এডিট
+                  </Btn>
+                )}
+                <Btn small color="gray" onClick={() => copyReply(o)}>
+                  💬 রিপ্লাই কপি
+                </Btn>
+                {!staff && (
+                  <Btn small color="red" onClick={() => del(o)}>
+                    🗑️
+                  </Btn>
+                )}
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {modal && <OrderModal editing={editing} onClose={() => { setModal(false); setEditing(null); }} />}
+    </div>
+  );
+}
