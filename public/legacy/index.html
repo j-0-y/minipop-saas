@@ -236,6 +236,7 @@ small.mut{color:var(--muted)}
 </div>
 <div class="card">
 <h3>💾 ব্যাকআপ ও শেয়ার (খুব জরুরি)</h3>
+<div style="font-size:11px;color:#888;margin-bottom:6px">App version: <b>v2.8</b> (5 Sep 2026) — 2 device e miliye nin, na mille purano code cholche!</div>
 <p style="font-size:13px">Staff স্টক আপডেট করার পর <b>Export</b> করে মালিককে পাঠাবে। মালিক <b>Import</b> করে দেখবে। দূরে থেকে দেখার এটাই সহজ উপায় (ইন্টারনেট সার্ভার ছাড়া)।</p>
 <button class="btn btn-blue" onclick="exportJSON()">📥 Export (ফাইল ডাউনলোড)</button>
 <button class="btn btn-gray" onclick="document.getElementById('importFile').click()">📤 Import (ফাইল থেকে লোড)</button>
@@ -691,11 +692,13 @@ if(j)$('sfBalance').innerHTML='💰 ব্যালেন্স: <b>'+(j.current
 }
 async function returnRequest(id){
 const o=DB.orders.find(x=>x.id===id);if(!o||!o.steadfastId){alert('আগে Consignment ID থাকতে হবে');return}
-const reason=prompt('Return reason (Steadfast e jabe):',o.note||'Customer return')||'';
-if(!confirm(`CID ${o.steadfastId} এর return request পাঠাবেন?`))return;
-const j=await steadApi('/create_return_request','POST',{consignment_id:o.steadfastId,reason});
-if(j&&(j.id||j.status)){DB.moves.unshift({id:uid(),date:today(),text:`↩️ Return request ${o.id} (CID ${o.steadfastId}) — Steadfast status: ${j.status||'পাঠানো'}`});save();renderAll();notify('↩️ Return request গেছে',o.id+' • '+o.customer);alert('✅ Return request পাঠানো হয়েছে!');}
-else alert('হয়নি — response: '+JSON.stringify(j||{}).slice(0,200));
+const reason=prompt('Return reason (Steadfast e jabe):',(o.note||'').trim()||'Customer return')||'';
+if(!confirm(`CID ${o.steadfastId} এর return request পাঠাবেন?\n\nNote: parcel ekhono rider neyni (in_review/pending) hole dashboard theke Cancel korun — return request cholti/pochano mal er jonno।`))return;
+const cidNum=/^\d+$/.test(String(o.steadfastId).trim())?parseInt(o.steadfastId):o.steadfastId;
+const j=await steadApi('/create_return_request','POST',{consignment_id:cidNum,reason});
+const ok=j&&((j.id!=null)||j.status===200||String(j.message||'').toLowerCase().includes('success'));
+if(ok){DB.moves.unshift({id:uid(),date:today(),text:`↩️ Return request ${o.id} (CID ${o.steadfastId}) — req:${j.id||'-'} st:${j.status||'পাঠানো'}`});save();renderAll();notify('↩️ Return request গেছে',o.id+' • '+o.customer+' • req:'+(j.id||''));alert(`✅ Request গেছে! (Return ID: ${j.id||'-'})\n\nSteadfast dashboard → Return/Parcel Return section e 'pending' dekhabe → approved → processing → completed hole mal ferot asbe।\nConsignment sathe sathe bodlabe NA — eitai niom।`);}
+else alert('❌ যায়নি — Steadfast bollo: '+JSON.stringify(j||{}).slice(0,250));
 }
 async function trackLive(orderId){
 const o=DB.orders.find(x=>x.id===orderId);if(!o||!o.steadfastId){alert('আগে Consignment ID বসান');return}
