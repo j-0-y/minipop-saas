@@ -1,0 +1,226 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useShop } from "@/hooks/useShop";
+import { useAuth } from "@/hooks/useAuth";
+import { totalQty, isLow, todayBn, uid } from "@/lib/utils";
+import { incomingOfVariant } from "@/lib/stock";
+import { Btn, Card, Modal, Empty, inputCls } from "@/components/ui";
+import ProductImg from "@/components/shared/ProductImg";
+import ProductModal from "./ProductModal";
+import type { Product } from "@/lib/types";
+
+function MoveModal({ mode, onClose }: { mode: "in" | "out"; onClose: () => void }) {
+  const { db, mutate } = useShop();
+  const [pid, setPid] = useState(db.products[0]?.id || "");
+  const prod = db.products.find((p) => p.id === pid);
+  const [vid, setVid] = useState(prod?.variants[0]?.id || "");
+  const [qty, setQty] = useState("10");
+  const [note, setNote] = useState("");
+
+  const variant = prod?.variants.find((v) => v.id === vid);
+  const q = parseInt(qty) || 0;
+
+  const submit = () => {
+    if (!prod || !variant) {
+      alert("Dress select korun");
+      return;
+    }
+    if (!(q > 0)) {
+      alert("Qty din");
+      return;
+    }
+    if (mode === "out" && variant.qty < q) {
+      alert(`স্টকে মাত্র ${variant.qty} pcs আছে!`);
+      return;
+    }
+    mutate((d) => {
+      const p = d.products.find((x) => x.id === pid);
+      const v = p?.variants.find((x) => x.id === vid);
+      if (!v) return;
+      v.qty = mode === "in" ? v.qty + q : v.qty - q;
+      d.moves.unshift({
+        id: uid(),
+        date: todayBn(),
+        text: `${mode === "in" ? "📥 IN" : "📤 OUT"}: ${p?.name} [${v.size} ${v.color}] ${q} pcs — ${note} (এখন ${v.qty})`,
+      });
+    });
+    onClose();
+    alert("✅ Done!");
+  };
+
+  return (
+    <Modal title={mode === "in" ? "📥 স্টক ইন (নতুন মাল এলো)" : "📤 স্টক আউট"} onClose={onClose}>
+      {mode === "out" && (
+        <p className="text-xs text-gray-500">
+          Facebook অর্ডারের জন্য এটা না — অর্ডার ট্যাব থেকে অর্ডার করুন, স্টক অটো কমবে।
+        </p>
+      )}
+      <select
+        className={inputCls}
+        value={pid}
+        onChange={(e) => {
+          setPid(e.target.value);
+          const p = db.products.find((x) => x.id === e.target.value);
+          setVid(p?.variants[0]?.id || "");
+        }}
+      >
+        {db.products.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name} ({totalQty(p)} pcs)
+          </option>
+        ))}
+      </select>
+      <select className={inputCls} value={vid} onChange={(e) => setVid(e.target.value)}>
+        {(prod?.variants || []).map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.size} {v.color} — {v.qty} pcs
+          </option>
+        ))}
+      </select>
+      <input
+        className={inputCls}
+        type="number"
+        placeholder={mode === "in" ? "কয় পিস এলো?" : "কয় পিস কমাবেন?"}
+        value={qty}
+        onChange={(e) => setQty(e.target.value)}
+      />
+      <input
+        className={inputCls}
+        placeholder={mode === "in" ? "নোট (যেমন: ইসলামপুর থেকে কেনা)" : "কারণ"}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <Btn color={mode === "in" ? "green" : "orange"} onClick={submit}>
+        {mode === "in" ? "✅ স্টক বাড়ান" : "✅ স্টক কমান"}
+      </Btn>
+    </Modal>
+  );
+}
+
+export default function StockTab() {
+  const { db, mutate } = useShop();
+  const { role } = useAuth();
+  const staff = role === "staff";
+  const [q, setQ] = useState("");
+  const [lowOnly, setLowOnly] = useState(false);
+  const [editing, setEditing] = useState<Product | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [move, setMove] = useState<"in" | "out" | null>(null);
+
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    let r = db.products.filter((p) =>
+      (p.name + " " + p.code + " " + p.cat).toLowerCase().includes(s)
+    );
+    if (lowOnly) r = r.filter(isLow);
+    return r;
+  }, [db.products, q, lowOnly]);
+
+  const del = (p: Product) => {
+    if (!confirm(`"${p.name}" ডিলিট করবেন?`)) return;
+    mutate((d) => {
+      d.products = d.products.filter((x) => x.id !== p.id);
+      d.moves.unshift({ id: uid(), date: todayBn(), text: `🗑️ ডিলিট: ${p.name}` });
+    });
+  };
+
+  return (
+    <div>
+      <input
+        className={inputCls}
+        placeholder="🔎 খুঁজুন: ফ্রক, পাঞ্জাবি, কোড..."
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      <div className="my-2 flex gap-2">
+        <Btn small onClick={() => setAdding(true)}>
+          ➕ নতুন ডিজাইন
+        </Btn>
+        <Btn small color="green" onClick={() => setMove("in")}>
+          📥 স্টক ইন
+        </Btn>
+        <Btn small color="orange" onClick={() => setMove("out")}>
+          📤 স্টক আউট
+        </Btn>
+      </div>
+      <label className="text-[13px]">
+        <input
+          type="checkbox"
+          className="mr-1 h-4 w-4 align-middle"
+          checked={lowOnly}
+          onChange={(e) => setLowOnly(e.target.checked)}
+        />
+        শুধু লো স্টক দেখান
+      </label>
+      <p className="my-1 text-xs text-gray-400">
+        👆 ছবি দেখে ড্রেস চিনুন • ✏️=নাম/দাম/ছবি বদলান • 📥=নতুন মাল এলে • লাল ⚠️ মানে শেষ!
+      </p>
+
+      <div className="mt-2">
+        {list.length === 0 && <Empty text="কিছু পাওয়া যায়নি" />}
+        {list.map((p) => (
+          <Card key={p.id} className="mb-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <ProductImg src={p.img} size={80} />
+                <div className="min-w-0">
+                  <b className="block truncate">{p.name}</b>
+                  <small className="text-gray-400">
+                    {p.code} • {p.cat} • বিক্রি ৳{p.sell}
+                  </small>
+                </div>
+              </div>
+              {!staff && (
+                <div className="flex flex-none gap-1">
+                  <Btn small color="blue" onClick={() => setEditing(p)}>
+                    ✏️
+                  </Btn>
+                  <Btn small color="red" onClick={() => del(p)}>
+                    🗑️
+                  </Btn>
+                </div>
+              )}
+            </div>
+            <table className="mt-2 w-full border-collapse text-[13px]">
+              <thead>
+                <tr className="bg-brand-light">
+                  <th className="border border-pink-100 p-1.5">Size</th>
+                  <th className="border border-pink-100 p-1.5">Color</th>
+                  <th className="border border-pink-100 p-1.5">Stock</th>
+                </tr>
+              </thead>
+              <tbody>
+                {p.variants.map((v) => {
+                  const inc = incomingOfVariant(db, p.id, v.id);
+                  return (
+                    <tr key={v.id} className="text-center">
+                      <td className="border border-pink-100 p-1.5">{v.size}</td>
+                      <td className="border border-pink-100 p-1.5">{v.color}</td>
+                      <td
+                        className={`border border-pink-100 p-1.5 font-bold ${
+                          v.qty <= p.low ? "text-red-700" : "text-green-700"
+                        }`}
+                      >
+                        {v.qty} pcs
+                        {inc > 0 && <small className="text-blue-700"> (+{inc})</small>}
+                        {v.qty <= p.low ? " ⚠️" : ""}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <small>
+              মোট: <b>{totalQty(p)}</b> pcs
+            </small>
+          </Card>
+        ))}
+      </div>
+
+      {adding && <ProductModal product={null} onClose={() => setAdding(false)} />}
+      {editing && <ProductModal product={editing} onClose={() => setEditing(null)} />}
+      {move && <MoveModal mode={move} onClose={() => setMove(null)} />}
+    </div>
+  );
+}
