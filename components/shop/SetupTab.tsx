@@ -10,23 +10,39 @@ import type { Profile } from "@/lib/types";
 import { Btn, Card, Empty, inputCls } from "@/components/ui";
 
 function useLocalCreds() {
+  const { db, mutate, pushNow } = useShop();
   const [creds, setCreds] = useState({ key: "", secret: "", base: "https://portal.packzy.com/api/v1" });
+  // Cloud first (malik 1 bar bosale sob device e), nahole browser backup
   useEffect(() => {
+    const c = db.settings?.steadfast;
+    if (c?.key) {
+      setCreds({ key: c.key, secret: c.secret || "", base: c.base || "https://portal.packzy.com/api/v1" });
+      try {
+        localStorage.setItem("steadfast_creds", JSON.stringify(c));
+      } catch {}
+      return;
+    }
     try {
-      const c = JSON.parse(localStorage.getItem("steadfast_creds") || "{}");
-      if (c.key) setCreds({ key: c.key, secret: c.secret || "", base: c.base || creds.base });
+      const l = JSON.parse(localStorage.getItem("steadfast_creds") || "{}");
+      if (l.key) setCreds({ key: l.key, secret: l.secret || "", base: l.base || "https://portal.packzy.com/api/v1" });
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [db.settings?.steadfast?.key]);
   const save = () => {
     if (!creds.key.trim() || !creds.secret.trim()) {
       alert("Api-Key + Secret-Key দুটোই দিন");
       return;
     }
+    const c = { key: creds.key.trim(), secret: creds.secret.trim(), base: creds.base.replace(/\/$/, "") };
     try {
-      localStorage.setItem("steadfast_creds", JSON.stringify({ ...creds, base: creds.base.replace(/\/$/, "") }));
+      localStorage.setItem("steadfast_creds", JSON.stringify(c));
     } catch {}
-    alert("✅ Steadfast API সেভ হয়েছে!");
+    mutate((d) => {
+      d.settings = d.settings || {};
+      d.settings.steadfast = c;
+    });
+    setTimeout(() => pushNow(), 300);
+    alert("✅ সেভ হয়েছে — cloud e, sob device e auto asbe!");
   };
   return { creds, setCreds, save };
 }

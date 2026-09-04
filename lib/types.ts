@@ -100,6 +100,7 @@ export interface Settings {
     sub: ShipZone;
     outside: ShipZone;
   };
+  steadfast?: { key: string; secret: string; base: string };
 }
 
 export interface ShopData {

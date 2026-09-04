@@ -161,6 +161,19 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [db.notifs]);
 
+  // Cloud key → browser backup (cache clear holeo next sync e fire asbe)
+  useEffect(() => {
+    try {
+      const c = db.settings?.steadfast;
+      if (c?.key && c?.secret) {
+        const cur = JSON.parse(localStorage.getItem("steadfast_creds") || "{}");
+        if (cur.key !== c.key || cur.secret !== c.secret) {
+          localStorage.setItem("steadfast_creds", JSON.stringify(c));
+        }
+      }
+    } catch {}
+  }, [db.settings?.steadfast?.key, db.settings?.steadfast?.secret]);
+
   /** webhook event apply (drain + realtime shared) */
   const applyEvent = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

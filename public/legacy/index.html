@@ -640,9 +640,12 @@ function getSteadCreds(){try{return JSON.parse(localStorage.getItem('steadfast_c
 function saveSteadCreds(){
 const c={key:$('sfKey').value.trim(),secret:$('sfSecret').value.trim(),base:($('sfBase').value.trim()||'https://portal.packzy.com/api/v1').replace(/\/$/,'')};
 if(!c.key||!c.secret){alert('Api-Key + Secret-Key দুটোই দিন');return}
-localStorage.setItem('steadfast_creds',JSON.stringify(c));alert('✅ Steadfast API সেভ হয়েছে!');
+localStorage.setItem('steadfast_creds',JSON.stringify(c));
+try{DB.settings=DB.settings||{};DB.settings.steadfast={key:c.key,secret:c.secret,base:c.base};save()}catch(e){}
+alert('✅ সেভ হয়েছে — cloud e, sob device e auto asbe!');
 }
 function fillSteadCreds(){const c=getSteadCreds();if(c.key&& !$('sfKey').value){$('sfKey').value=c.key;$('sfSecret').value=c.secret||'';$('sfBase').value=c.base||'https://portal.packzy.com/api/v1'}}
+function fillSteadCloud(){try{const c=(DB.settings&&DB.settings.steadfast)||null;if(c&&c.key&&c.secret){const l=getSteadCreds();if(l.key!==c.key||l.secret!==c.secret){localStorage.setItem('steadfast_creds',JSON.stringify(c))}if(!$('sfKey').value){$('sfKey').value=c.key;$('sfSecret').value=c.secret||'';$('sfBase').value=c.base||'https://portal.packzy.com/api/v1'}}}catch(e){}}
 async function steadApi(path,method,body,quiet){
 const c=getSteadCreds();
 const fail=(m)=>{if(!quiet)alert(m);return null};
@@ -934,7 +937,7 @@ else if((o.status==='Pending'||o.status==='Packed')&&st){o.status='Shipped'}
 if(msg&&(e.notification_type==='tracking_update'||!st)){notify('💬 Steadfast update',o.id+': '+msg)}
 }
 function restoreStock(o){(o.items||[]).forEach(t=>{const p=DB.products.find(x=>x.id===t.productId);if(p){const v=p.variants.find(x=>x.id===t.variantId);if(v)v.qty+=t.qty}})}
-renderAll=function(){DB.settings=DB.settings||{pin:''};DB.settings.ship=Object.assign({inside:{cost:80,fee:80},sub:{cost:100,fee:100},outside:{cost:115,fee:130}},DB.settings.ship||{});DB.notifs=DB.notifs||[];_oldRenderAll();fillSteadCreds();fillCloudFields();applyRole();maybeLock();try{updateBell()}catch(e){}try{fillProfile()}catch(e){}try{renderReports()}catch(e){}if($('qReply')&&$('qReply').value)renderQuickReply($('qReply').value)};
+renderAll=function(){DB.settings=DB.settings||{pin:''};DB.settings.ship=Object.assign({inside:{cost:80,fee:80},sub:{cost:100,fee:100},outside:{cost:115,fee:130}},DB.settings.ship||{});DB.notifs=DB.notifs||[];_oldRenderAll();fillSteadCreds();try{fillSteadCloud()}catch(e){}fillCloudFields();applyRole();maybeLock();try{updateBell()}catch(e){}try{fillProfile()}catch(e){}try{renderReports()}catch(e){}if($('qReply')&&$('qReply').value)renderQuickReply($('qReply').value)};
 /* ===== LOGIN / ROLE / APP LOCK (staff vs owner) ===== */
 function getRole(){try{return localStorage.getItem('device_role')||'owner'}catch(e){return 'owner'}}
 function isStaff(){try{if(typeof currentRole==='string')return currentRole==='staff'}catch(e){}return getRole()==='staff'}

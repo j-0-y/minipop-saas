@@ -48,10 +48,41 @@ export async function steadApi(
     });
     const j = (await r.json().catch(() => ({}))) as SteadResp;
     if (r.ok || j.status === 200) return j;
+    // proxy fail → browser backup key diye direct (file/legacy ba env-missing case)
+    const direct = await directCall(path, method, body);
+    if (direct) return direct;
     if (!quiet) throw new Error(JSON.stringify(j).slice(0, 200));
     return null;
   } catch (e) {
+    const direct = await directCall(path, method, body);
+    if (direct) return direct;
     if (!quiet) throw e;
+    return null;
+  }
+}
+
+function localCreds(): { key: string; secret: string; base: string } | null {
+  try {
+    const c = JSON.parse(localStorage.getItem("steadfast_creds") || "{}");
+    if (c.key && c.secret) return { key: c.key, secret: c.secret, base: c.base || "https://portal.packzy.com/api/v1" };
+  } catch {}
+  return null;
+}
+
+async function directCall(path: string, method: string, body?: unknown): Promise<SteadResp | null> {
+  try {
+    const c = localCreds();
+    if (!c) return null;
+    const r = await fetch(`${c.base}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json", "Api-Key": c.key, "Secret-Key": c.secret },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+    const j = (await r.json().catch(() => ({}))) as SteadResp;
+    if (r.ok || j.status === 200) return j;
+    return null;
+  } catch {
     return null;
   }
 }
