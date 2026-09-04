@@ -6,6 +6,7 @@ import Providers from "@/components/Providers";
 import { useAuth } from "@/hooks/useAuth";
 import { useShop } from "@/hooks/useShop";
 import HomeTab from "@/components/shop/HomeTab";
+import StockTab from "@/components/shop/StockTab";
 import { Card, Modal, Btn, Empty, Spinner } from "@/components/ui";
 
 type Tab = "home" | "stock" | "orders" | "reports" | "more";
@@ -90,7 +91,7 @@ function Shell() {
 
       <main className="mx-auto max-w-xl p-3">
         {tab === "home" && <HomeTab go={go} />}
-        {tab === "stock" && <ComingSoon name="Stock" />}
+        {tab === "stock" && <StockTab />}
         {tab === "orders" && <ComingSoon name="Orders" />}
         {tab === "reports" && !staff && <ComingSoon name="হিসাব" />}
         {tab === "more" && !staff && <ComingSoon name="সেটআপ" />}

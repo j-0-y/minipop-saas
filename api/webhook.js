@@ -27,12 +27,14 @@ export default async function handler(req, res) {
       body: JSON.stringify({
         shop_id: shop,
         owner_id: owner,
+        notification_type: String(b.notification_type || ''),
         invoice: String(b.invoice ?? ''),
         consignment_id: String(b.consignment_id ?? ''),
         status: String(b.status ?? ''),
         cod_amount: Number(b.cod_amount ?? 0),
         delivery_charge: Number(b.delivery_charge ?? 0),
         tracking_message: String(b.tracking_message ?? '').slice(0, 300),
+        provider_updated_at: String(b.updated_at ?? ''),
         ts: Date.now(),
       }),
     });

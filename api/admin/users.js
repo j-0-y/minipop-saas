@@ -62,6 +62,24 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, email, role: targetRole });
   }
 
+  if (req.method === 'PUT') {
+    const { uid, role, shop_id } = req.body || {};
+    if (!uid) return res.status(400).json({ error: 'uid lagbe' });
+    if (uid === me.id) return res.status(400).json({ error: 'Nijer role bodlano jabe na' });
+    if (me.role !== 'admin') return res.status(403).json({ error: 'Sudhu admin role bodlate pare' });
+    if (!['admin', 'owner', 'staff'].includes(role))
+      return res.status(400).json({ error: 'Role hobe: admin / owner / staff' });
+    if (role !== 'admin' && !shop_id)
+      return res.status(400).json({ error: 'Owner/Staff er dokan code lagbe' });
+    const r = await fetch(`${base}/rest/v1/profiles?id=eq.${uid}`, {
+      method: 'PATCH',
+      headers: H,
+      body: JSON.stringify({ role, shop_id: role === 'admin' ? null : shop_id }),
+    });
+    if (!r.ok) return res.status(500).json({ error: 'Update hoyni: ' + (await r.text()).slice(0, 150) });
+    return res.status(200).json({ ok: true });
+  }
+
   if (req.method === 'DELETE') {
     const uid = (req.query && req.query.uid) || ((req.body || {}).uid);
     if (!uid) return res.status(400).json({ error: 'uid lagbe' });

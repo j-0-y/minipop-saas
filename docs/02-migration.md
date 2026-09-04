@@ -5,9 +5,10 @@
 | Phase | Kaj | Status |
 |---|---|---|
 | 0 | Analysis + plan | ✅ done |
-| 1 | Scaffold (config/lib/types/docs) + hub pages | ✅ done (ei deploy) |
-| 2 | Auth shell (login/session/role gate) | ⏳ next |
-| 3 | Pages: Home → Stock → Orders → Reports → Setup | ⏳ |
+| 1 | Scaffold (config/lib/types/docs) + hub pages | ✅ done + live |
+| 2 | Auth shell + Home stats (/app) + landing (/) + /login | ✅ done |
+| Routes | `/`=landing, `/login`=login, `/app`=SaaS, `/admin`=secret (unlinked), `/legacy/`=classic | ✅ |
+| 3 | Pages: Stock ✅ → Orders → Reports → Setup | ⏳ stock done, baki cholche |
 | 4 | Admin (/admin) + notif/image parity | ⏳ |
 | 5 | Cutover `/` → new app, `/legacy` backup, docs final | ⏳ |
 
