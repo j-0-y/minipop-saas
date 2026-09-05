@@ -57,7 +57,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setReady(true);
           return;
         }
-        if (!pr.data.shop_id) {
+        // Shop-chara admin (bootstrap support) login korte parbe — /admin use korbe
+        if (!pr.data.shop_id && (pr.data.role as Role) !== "admin") {
           await sb.auth.signOut();
           setReady(true);
           return;
@@ -65,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUserEmail(session.user.email || "");
         setUserId(session.user.id);
         setRoleState((pr.data.role as Role) || "staff");
-        setShopId(pr.data.shop_id);
+        setShopId(pr.data.shop_id || "");
       } catch {
         /* offline — login screen ei thakbe */
       }
@@ -97,7 +98,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setLoginError("❌ অ্যাকাউন্ট পাওয়া যায়নি — দোকানের মালিককে বলুন");
         return false;
       }
-      if (!chk.data.shop_id) {
+      if (!chk.data.shop_id && (chk.data.role as Role) !== "admin") {
         await sb.auth.signOut();
         setLoginError("❌ দোকান লিংক নাই — দোকানের মালিককে বলুন");
         return false;
@@ -123,7 +124,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUserEmail(user.email || "");
       setUserId(user.id);
       setRoleState(myRole);
-      setShopId(chk.data.shop_id);
+      setShopId(chk.data.shop_id || "");
       try {
         sessionStorage.removeItem("mp_lastPage");
       } catch {}
@@ -159,7 +160,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     <Ctx.Provider
       value={{
         ready,
-        authed: !!userId && !!shopId,
+        // shop-chara admin (/admin user) dhukte parbe
+        authed: !!userId && (!!shopId || role === "admin"),
         userEmail,
         role,
         shopId,
