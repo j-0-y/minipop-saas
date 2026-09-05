@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import { useAuth } from "@/hooks/useAuth";
-import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError, fraudCheck, type FraudReport } from "@/lib/api";
+import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError } from "@/lib/api";
 import {
   uid,
   todayBn,
@@ -152,66 +152,6 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total, fee, items.length, codManual]);
 
-  /* ---------------- Fraud check (Steadfast-style) ----------------
-     1) Nijer dokaner history (instant, offline eo chole)
-     2) Courier history (server proxy diye, fail hole sudhu 1 dekhabo) */
-  const phoneOk = /^01\d{9}$/.test(phone.trim());
-  // purano order-e +8801... / space thakte pare — last 11 digit miliye dekho
-  const normPh = (p: string) => {
-    const d = (p || "").replace(/[^0-9]/g, "");
-    if (d.length > 11 && d.startsWith("880")) return "0" + d.slice(3);
-    if (d.length > 11) return d.slice(-11);
-    return d;
-  };
-  const localFraud = useMemo(() => {
-    if (!phoneOk) return null;
-    const target = normPh(phone);
-    const prev = (db.orders || []).filter((o) => o && normPh(o.phone) === target && (!editing || o.id !== editing.id));
-    const totalP = prev.length;
-    const delivered = prev.filter((o) => o.status === "Delivered").length;
-    const bad = prev.filter((o) => o.status === "Cancelled" || o.status === "Returned").length;
-    const pending = totalP - delivered - bad;
-    return { total: totalP, delivered, bad, pending };
-  }, [db.orders, phone, phoneOk, editing]);
-  const [courierFraud, setCourierFraud] = useState<{ loading: boolean; report?: FraudReport; error?: string } | null>(null);
-  const [fraudRetry, setFraudRetry] = useState(0);
-  useEffect(() => {
-    if (!phoneOk) {
-      setCourierFraud(null);
-      return;
-    }
-    let dead = false;
-    setCourierFraud({ loading: true });
-    const t = setTimeout(async () => {
-      try {
-        // version mismatch holeo crash noy — graceful fallback
-        const rep = typeof fraudCheck === "function" ? await fraudCheck(phone.trim()) : null;
-        if (!dead) setCourierFraud(rep ? { loading: false, report: rep } : { loading: false, error: "courier history পাওয়া যায়নি" });
-      } catch {
-        if (!dead) setCourierFraud({ loading: false, error: "courier history পাওয়া যায়নি" });
-      }
-    }, 700);
-    return () => {
-      dead = true;
-      clearTimeout(t);
-    };
-  }, [phone, phoneOk, fraudRetry]);
-  const fraudRisk = (): "high" | "mid" | "low" | "new" => {
-    const lb = localFraud?.bad || 0;
-    if (lb >= 2) return "high";
-    const cr = courierFraud?.report;
-    // merchant fraud report thakle HIGH
-    if ((cr?.reports?.length || 0) > 0) return "high";
-    // merchant rating-e fraud/bad/block thakle HIGH (report hisebe dekhabe)
-    if (cr?.couriers?.some((c) => /fraud|bad|block|risk/i.test(c.rating || "") && !/low/i.test(c.rating || "")))
-      return "high";
-    if (cr && cr.total >= 3 && cr.rate < 40) return "high";
-    if (lb === 1) return "mid";
-    if (cr && cr.total >= 3 && cr.rate < 70) return "mid";
-    if ((localFraud?.total || 0) === 0 && (!cr || cr.total === 0)) return "new";
-    return "low";
-  };
-
   const addItem = () => {
     const p = db.products.find((x) => x.id === pid);
     const v = p?.variants.find((x) => x.id === (vid || p?.variants[0]?.id || ""));
@@ -262,26 +202,6 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
     if (!(codVal > 0)) {
       alert("⚠️ COD ৳ ঠিক করুন (মোট + ডেলিভারি)। খালি রাখলে auto হিসাব হবে।");
       return;
-    }
-    // Fraud HIGH hole confirm chara save hobe na
-    if (!editing && fraudRisk() === "high") {
-      const lf = localFraud;
-      const cr = courierFraud?.report;
-      const ratings = (cr?.couriers || [])
-        .filter((c) => (c.rating || "").trim() !== "")
-        .map((c) => `${c.name}: ${c.rating}`)
-        .join(" • ");
-      const repTitles = (cr?.reports || []).map((x) => x.title).join(" • ");
-      if (
-        !confirm(
-          `⚠️ FRAUD RISK HIGH!\n\n🏠 নিজের দোকানে: ${lf?.total || 0}টা order — ❌ ${lf?.bad || 0} ক্যানসেল/রিটার্ন` +
-            (cr ? `\n🚚 Courier history: ${cr.total}টা — ✅ ${cr.delivered} • ❌ ${cr.cancelled} (${cr.rate}%)` : "") +
-            (ratings ? `\n📝 Merchant report: ${ratings}` : "") +
-            (repTitles ? `\n🚨 Fraud report: ${repTitles}` : "") +
-            `\n\nAdvance ছাড়া পাঠাবেন না! তাও সেভ করবেন?`
-        )
-      )
-        return;
     }
     setBusy(true);
     try {
@@ -465,103 +385,6 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             ))}
           </select>
         </div>
-        {phone.trim() !== "" && (
-          <div
-            className={`my-1 rounded-xl border-2 p-2 text-[13px] ${
-              !phoneOk
-                ? "border-gray-200 bg-gray-50"
-                : fraudRisk() === "high"
-                  ? "border-red-500 bg-red-50"
-                  : fraudRisk() === "mid"
-                    ? "border-yellow-400 bg-yellow-50"
-                    : "border-green-300 bg-green-50"
-            }`}
-          >
-            <b>🛡️ Fraud check: {phone.trim() || "-"}</b>
-            {!phoneOk ? (
-              <div className="text-xs text-gray-500">11 digit পুরো লিখলেই রিপোর্ট আসবে</div>
-            ) : (
-              <>
-                <div className="mt-1 text-xs">
-                  🏠 নিজের দোকানে: <b>{localFraud?.total || 0}টা</b>
-                  {(localFraud?.total || 0) > 0 ? (
-                    <>
-                      {" "}— ✅ {localFraud?.delivered} ডেলিভারড • ❌ {localFraud?.bad} ক্যানসেল/রিটার্ন
-                      {(localFraud?.pending || 0) > 0 ? <> • ⏳ {localFraud?.pending} পেন্ডিং</> : null}
-                    </>
-                  ) : (
-                    " — নতুন কাস্টমার"
-                  )}
-                </div>
-                <div className="mt-1 text-xs">
-                  🚚 Courier history:{" "}
-                  {!courierFraud || courierFraud.loading ? (
-                    "⏳ চেক হচ্ছে..."
-                  ) : courierFraud.report && courierFraud.report.total > 0 ? (
-                    <>
-                      <b>{courierFraud.report.total}টা</b> — ✅ {courierFraud.report.delivered} • ❌{" "}
-                      {courierFraud.report.cancelled} ({courierFraud.report.rate}%)
-                    </>
-                  ) : courierFraud.report ? (
-                    "কোনো রেকর্ড নাই (নতুন হতে পারে)"
-                  ) : (
-                    <>
-                      পাওয়া যায়নি{courierFraud.error ? `: ${courierFraud.error}` : ""}{" "}
-                      <button
-                        className="font-bold text-blue-700 underline"
-                        onClick={() => setFraudRetry((n) => n + 1)}
-                      >
-                        আবার চেক
-                      </button>
-                    </>
-                  )}
-                </div>
-                {(courierFraud.report?.couriers?.length || 0) > 0 && (
-                  <div className="mt-1 space-y-0.5 text-xs">
-                    {courierFraud.report!.couriers!.map((c, i) => {
-                      const bad = /fraud|bad|block|risk/i.test(c.rating || "") && !/low/i.test(c.rating || "");
-                      return (
-                        <div key={i} className={bad ? "font-bold text-red-700" : "text-gray-600"}>
-                          • {c.name}: {c.orders}টা (✅{c.delivered} ❌{c.cancelled}
-                          {c.rate ? ` ${c.rate}%` : ""}){c.rating ? ` — ${c.rating}` : ""}
-                          {bad ? " ⚠️" : ""}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                {courierFraud.report?.source ? (
-                  <div className="mt-1 text-[11px] text-gray-400">
-                    via {courierFraud.report.source === "steadfast" ? "Steadfast dashboard" : courierFraud.report.source === "fraudbd" ? "courier record (paid)" : "free courier record"}
-                    {courierFraud.report.portalNote ? ` • portal: ${courierFraud.report.portalNote}` : ""}
-                  </div>
-                ) : null}
-                {(courierFraud.report?.reports?.length || 0) > 0 && (
-                  <div className="mt-1 rounded-lg border border-red-300 bg-white p-1.5 text-xs">
-                    <b className="text-red-700">📝 Merchant fraud report:</b>
-                    {courierFraud.report!.reports!.map((x, i) => (
-                      <div key={i} className="text-red-700">
-                        • <b>{x.title}</b>
-                        {x.detail ? <small className="text-gray-600"> — {x.detail}</small> : null}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <div className="mt-1 text-sm font-extrabold">
-                  {fraudRisk() === "high" ? (
-                    <span className="text-red-700">🔴 HIGH RISK — Advance ছাড়া পাঠাবেন না!</span>
-                  ) : fraudRisk() === "mid" ? (
-                    <span className="text-yellow-700">🟡 মাঝারি risk — ফোনে confirm করে নিন</span>
-                  ) : fraudRisk() === "new" ? (
-                    <span className="text-gray-600">⚪ নতুন নম্বর — সাবধানে পাঠান</span>
-                  ) : (
-                    <span className="text-green-700">🟢 ঠিক আছে</span>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-        )}
         <textarea className={inputCls} rows={2} placeholder="ঠিকানা *" value={addr} onChange={(e) => onAddr(e.target.value)} />
         <div className="flex gap-2">
           <select
