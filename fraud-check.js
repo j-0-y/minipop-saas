@@ -1,8 +1,14 @@
-// Vercel Serverless: Courier fraud lookup proxy (extra env lage na —
-// FRAUDBD_API_KEY thakle aro valo data ase, na thakleo free lookup chole).
+// Vercel Serverless: Courier fraud lookup proxy.
+//
+// Source priority (prothom jeta pabe oitai):
+//  0) fraudbd ................. Vercel env FRAUDBD_API_KEY thakle (real multi-courier + rating)
+//  1) Steadfast portal ........ Vercel env STEADFAST_PORTAL_EMAIL/PASSWORD thakle
+//     (dashboard-er nijer endpoint use kore — nijer account diye login; key kokhono browser e jay na)
+//  2) Free lookup ............. key lage na (coverage kom hote pare)
+//
 // Client: POST /api/fraud-check {phone:"01XXXXXXXXX"}
-//   -> 200 {ok:true, source, total, delivered, cancelled, rate, couriers:[{name,orders,delivered,cancelled,rate,rating}]}
-//   -> 502 {ok:false, error} (client tokhon sudhu nijer dokaner history dekhabe)
+//   -> 200 {ok:true, source, total, delivered, cancelled, rate, couriers:[...], reports:[{title,detail}]}
+//   -> 502 {ok:false, error}
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -13,6 +19,7 @@ export default async function handler(req, res) {
   const phone = String(((req.body || {}).phone || '')).replace(/[^0-9]/g, '');
   if (!/^01\d{9}$/.test(phone)) return res.status(400).json({ ok: false, error: 'bad phone' });
 
+  const UA = 'Mozilla/5.0 MiniPop-SaaS';
   const num = (v) => {
     const n = parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10);
     return isNaN(n) ? 0 : n;
@@ -22,14 +29,30 @@ export default async function handler(req, res) {
     if (m) return Math.round(parseFloat(m[0]) * 10) / 10;
     return total > 0 ? Math.round((delivered / total) * 1000) / 10 : 0;
   };
+  const normCourier = (name, orders, delivered, cancelled, rateRaw, rating) => ({
+    name: String(name || 'Courier'),
+    orders: num(orders),
+    delivered: num(delivered),
+    cancelled: num(cancelled),
+    rate: rateOf(rateRaw, num(delivered), num(orders)),
+    rating: String(rating || ''),
+  });
+  const normCourier = (name, orders, delivered, cancelled, rateRaw, rating) => ({
+    name: String(name || 'Courier'),
+    orders: num(orders),
+    delivered: num(delivered),
+    cancelled: num(cancelled),
+    rate: rateOf(rateRaw, num(delivered), num(orders)),
+    rating: String(rating || ''),
+  });
 
-  // 0) fraudbd (Vercel env FRAUDBD_API_KEY thakle — real multi-courier + merchant rating)
+  // ---------- 0) fraudbd (key thakle) ----------
   try {
     const fbKey = process.env.FRAUDBD_API_KEY;
     if (fbKey) {
       const fr = await fetch('https://fraudbd.com/api/check-courier-info', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', api_key: fbKey },
+        headers: { 'Content-Type': 'application/json', api_key: fbKey, 'User-Agent': UA },
         body: JSON.stringify({ phone_number: phone }),
       });
       const fj = await fr.json().catch(() => ({}));
@@ -39,15 +62,7 @@ export default async function handler(req, res) {
       let t = 0, d = 0, c = 0;
       for (const k of Object.keys(sums)) {
         const s = sums[k] || {};
-        const o = {
-          name: k,
-          orders: num(s.total),
-          delivered: num(s.success ?? s.delivered),
-          cancelled: num(s.cancel ?? s.cancelled),
-          rate: 0,
-          rating: String(s.customer_rating || s.risk_level || s.message || ''),
-        };
-        o.rate = rateOf(s.success_rate ?? s.successRate, o.delivered, o.orders);
+        const o = normCourier(k, s.total, s.success ?? s.delivered, s.cancel ?? s.cancelled, s.success_rate ?? s.successRate, s.customer_rating || s.risk_level || s.message);
         if (o.orders || o.rating) {
           couriers.push(o);
           t += o.orders;
@@ -62,20 +77,126 @@ export default async function handler(req, res) {
         c = num(ts.cancel);
       }
       if (couriers.length || t) {
-        return res.status(200).json({ ok: true, source: 'fraudbd', total: t, delivered: d, cancelled: c, rate: rateOf('', d, t), couriers });
+        return res.status(200).json({ ok: true, source: 'fraudbd', total: t, delivered: d, cancelled: c, rate: rateOf('', d, t), couriers, reports: [] });
       }
     }
   } catch {}
 
-  // 1) Free lookup (key lage na)
-  const UA = { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 MiniPop-SaaS', Accept: 'application/json' };
+  // ---------- 1) Steadfast portal (dashboard-er endpoint, env login thakle) ----------
+  // Warm instance-e session reuse hoy; na hole proti bar login (2-4 sec lagte pare).
+  let portalJar = globalThis.__steadfastPortalJar || null;
+  try {
+    const email = process.env.STEADFAST_PORTAL_EMAIL;
+    const password = process.env.STEADFAST_PORTAL_PASSWORD;
+    if (email && password) {
+      const BASE = 'https://merchant.packzy.com';
+      const jar = {};
+      const grab = (r) => {
+        let parts = [];
+        try {
+          if (typeof r.headers.getSetCookie === 'function') parts = r.headers.getSetCookie() || [];
+        } catch {}
+        if (!parts.length) {
+          const s = r.headers.get('set-cookie');
+          if (s) parts = [s];
+        }
+        for (const p of parts) {
+          const kv = String(p).split(';')[0];
+          const i = kv.indexOf('=');
+          if (i > 0) jar[kv.slice(0, i).trim()] = kv.slice(i + 1).trim();
+        }
+      };
+      const cookies = () => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+      const fetchPhone = async () => {
+        const xsrf = jar['XSRF-TOKEN'] ? decodeURIComponent(jar['XSRF-TOKEN']) : '';
+        const gr = await fetch(BASE + '/user/consignment/getbyphone/' + encodeURIComponent(phone), {
+          headers: { Cookie: cookies(), 'X-XSRF-TOKEN': xsrf, 'User-Agent': UA, Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        return { status: gr.status, body: await gr.json().catch(() => null) };
+      };
+      const doLogin = async () => {
+        const lp = await fetch(BASE + '/login', { headers: { 'User-Agent': UA, Accept: 'text/html' } });
+        grab(lp);
+        const html = await lp.text();
+        const token =
+          ((html.match(/name="_token"\s+value="([^"]+)"/) || [])[1] ||
+            (html.match(/value="([^"]+)"\s+name="_token"/) || [])[1] ||
+            (html.match(/_token\s*[:=]\s*['"]([^'"]+)['"]/) || [])[1] ||
+            '');
+        if (!token) throw new Error('portal login page token paini');
+        const lr = await fetch(BASE + '/login', {
+          method: 'POST',
+          redirect: 'manual',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            Cookie: cookies(),
+            'User-Agent': UA,
+            Accept: 'text/html',
+            Referer: BASE + '/login',
+          },
+          body: new URLSearchParams({ _token: token, email, password }),
+        });
+        grab(lr);
+        if (!jar['steadfast_courier_session']) throw new Error('portal login hoyni (email/password check korun)');
+      };
+      // cached session thakle age try, na hole login
+      if (portalJar) Object.assign(jar, portalJar);
+      let got = await fetchPhone().catch(() => null);
+      if (!got || got.status === 401 || got.status === 419 || got.body == null || typeof got.body === 'string') {
+        for (const k of Object.keys(jar)) delete jar[k];
+        await doLogin();
+        got = await fetchPhone().catch(() => null);
+      }
+      if (got && got.status === 200 && got.body && typeof got.body !== 'string') {
+        globalThis.__steadfastPortalJar = { ...jar };
+        const gj = got.body;
+        const list = Array.isArray(gj) ? gj : gj.consignments || gj.data || gj.orders || [];
+        if (Array.isArray(list)) {
+          let delivered = 0, cancelled = 0, frauds = 0;
+          const reports = [];
+          for (const cc of list) {
+            const s = String(cc.status || cc.delivery_status || '').toLowerCase();
+            const isFraud = !!(cc.is_fraud || cc.fraud || /fraud/.test(s));
+            if (isFraud) {
+              frauds++;
+              if (reports.length < 5) {
+                reports.push({
+                  title: `🚨 ${cc.consignment_id || cc.invoice || 'parcel'}`,
+                  detail: String(cc.details || cc.note || cc.tracking_message || s || '').slice(0, 140),
+                });
+              }
+            }
+            if (s.includes('deliver')) delivered++;
+            else if (s.includes('cancel')) cancelled++;
+          }
+          const total = list.length;
+          return res.status(200).json({
+            ok: true,
+            source: 'steadfast',
+            total,
+            delivered,
+            cancelled,
+            rate: rateOf('', delivered, total),
+            couriers: total ? [{ name: 'Steadfast', orders: total, delivered, cancelled, rate: rateOf('', delivered, total), rating: frauds ? `${frauds} fraud flag` : '' }] : [],
+            reports,
+          });
+        }
+      }
+    }
+  } catch (e) {
+    globalThis.__steadfastPortalJar = null;
+    // niche free lookup-e porbe; karon ta error-e thakbe jodi free-o fail kore
+    var portalErr = String((e && e.message) || e).slice(0, 100);
+  }
+
+  // ---------- 2) Free lookup ----------
   async function lookup(body) {
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort(), 9000);
     try {
       const r = await fetch('https://elitemart.com.bd/fraud-check/lookup', {
         method: 'POST',
-        headers: UA,
+        headers: { 'Content-Type': 'application/json', 'User-Agent': UA, Accept: 'application/json' },
         body: JSON.stringify(body),
         signal: ctrl.signal,
       });
@@ -98,7 +219,8 @@ export default async function handler(req, res) {
     }
     if (!succeeded(j)) {
       const msg = String((j && (j.message || j.error)) || '').slice(0, 120) || ('upstream ' + http);
-      return res.status(502).json({ ok: false, error: 'courier server: ' + msg });
+      const extra = typeof portalErr !== 'undefined' && portalErr ? ` (portal: ${portalErr})` : '';
+      return res.status(502).json({ ok: false, error: 'courier server: ' + msg + extra });
     }
     const d = (j && (j.data || j.result || {})) || {};
     let total = num(d.total_orders ?? d.total ?? d.totalOrders);
@@ -114,15 +236,7 @@ export default async function handler(req, res) {
     const list = d.couriers || d.courier || d.details || [];
     if (Array.isArray(list) && list.length) {
       for (const cc of list) {
-        const o = {
-          name: String(cc.courier_name || cc.name || 'Courier'),
-          orders: num(cc.orders ?? cc.total),
-          delivered: num(cc.delivered ?? cc.success),
-          cancelled: num(cc.cancelled ?? cc.cancel),
-          rate: 0,
-          rating: String(cc.customer_rating || cc.risk_level || ''),
-        };
-        o.rate = rateOf(cc.delivery_rate, o.delivered, o.orders);
+        const o = normCourier(cc.courier_name || cc.name, cc.orders ?? cc.total, cc.delivered ?? cc.success, cc.cancelled ?? cc.cancel, cc.delivery_rate, cc.customer_rating || cc.risk_level);
         if (o.orders || o.rating) couriers.push(o);
         if (!total) {
           total += o.orders;
@@ -132,8 +246,9 @@ export default async function handler(req, res) {
       }
     }
     const rate = rateOf(d.delivery_rate ?? d.success_rate, delivered, total);
-    return res.status(200).json({ ok: true, source: 'free', total, delivered, cancelled, rate, couriers });
+    return res.status(200).json({ ok: true, source: 'free', total, delivered, cancelled, rate, couriers, reports: [] });
   } catch (e) {
-    return res.status(502).json({ ok: false, error: 'lookup failed: ' + String(e).slice(0, 120) });
+    const extra = typeof portalErr !== 'undefined' && portalErr ? ` (portal: ${portalErr})` : '';
+    return res.status(502).json({ ok: false, error: 'lookup failed: ' + String(e).slice(0, 120) + extra });
   }
 }

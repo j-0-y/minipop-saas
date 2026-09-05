@@ -193,6 +193,8 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
     const lb = localFraud?.bad || 0;
     if (lb >= 2) return "high";
     const cr = courierFraud?.report;
+    // merchant fraud report thakle HIGH
+    if ((cr?.reports?.length || 0) > 0) return "high";
     // merchant rating-e fraud/bad/block thakle HIGH (report hisebe dekhabe)
     if (cr?.couriers?.some((c) => /fraud|bad|block|risk/i.test(c.rating || "") && !/low/i.test(c.rating || "")))
       return "high";
@@ -262,11 +264,13 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         .filter((c) => (c.rating || "").trim() !== "")
         .map((c) => `${c.name}: ${c.rating}`)
         .join(" • ");
+      const repTitles = (cr?.reports || []).map((x) => x.title).join(" • ");
       if (
         !confirm(
           `⚠️ FRAUD RISK HIGH!\n\n🏠 নিজের দোকানে: ${lf?.total || 0}টা order — ❌ ${lf?.bad || 0} ক্যানসেল/রিটার্ন` +
             (cr ? `\n🚚 Courier history: ${cr.total}টা — ✅ ${cr.delivered} • ❌ ${cr.cancelled} (${cr.rate}%)` : "") +
             (ratings ? `\n📝 Merchant report: ${ratings}` : "") +
+            (repTitles ? `\n🚨 Fraud report: ${repTitles}` : "") +
             `\n\nAdvance ছাড়া পাঠাবেন না! তাও সেভ করবেন?`
         )
       )
@@ -519,6 +523,17 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
                     })}
                   </div>
                 )}
+                {(courierFraud.report?.reports?.length || 0) > 0 && (
+                  <div className="mt-1 rounded-lg border border-red-300 bg-white p-1.5 text-xs">
+                    <b className="text-red-700">📝 Merchant fraud report:</b>
+                    {courierFraud.report!.reports!.map((x, i) => (
+                      <div key={i} className="text-red-700">
+                        • <b>{x.title}</b>
+                        {x.detail ? <small className="text-gray-600"> — {x.detail}</small> : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="mt-1 text-sm font-extrabold">
                   {fraudRisk() === "high" ? (
                     <span className="text-red-700">🔴 HIGH RISK — Advance ছাড়া পাঠাবেন না!</span>
@@ -724,7 +739,8 @@ export default function OrdersTab() {
         d.moves.unshift({ id: `${Date.now()}r`, date: new Date().toLocaleString("bn-BD"), text: `📥 রিটার্ন হাতে পেলেন ${id} (+${n} pcs)` });
         setTimeout(() => notify("📥 রিটার্ন হাতে পেয়েছেন", `${id}: +${n} pcs stock এ`), 0);
       } else {
-        if (!o.steadfastId) restoreInto(d, o.items);
+        // Cancelled theke asle stock already ferot eseche — abar restore korle DOUBLE hobe
+        if (!o.steadfastId && o.status !== "Cancelled" && o.status !== "Returned") restoreInto(d, o.items);
         o.status = "Returned";
       }
     });
