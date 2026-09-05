@@ -506,7 +506,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
 
 /* ---------------- Orders tab ---------------- */
 export default function OrdersTab() {
-  const { db, mutate, mutateAndSync, notify, ready, cloudMsg } = useShop();
+  const { db, mutate, mutateAndSync, notify, ready, cloudMsg, pushNow } = useShop();
   const { role } = useAuth();
   const staff = role === "staff";
   const [q, setQ] = useState("");
@@ -786,14 +786,23 @@ export default function OrdersTab() {
         ) : (
           <>
             {!syncing && cloudMsg.startsWith("❌") ? (
-              <Card className="mb-3 border-2 border-red-200">
+              <Card className="mb-3 border-2 border-orange-200">
                 <div className="text-sm">
-                  <b>⚠️ Cloud sync হয়নি — reload দিলে notun/mucha change ফিরে আসতে পারে</b>
+                  <b>⚠️ Sync আটকে গেছে</b>
                   <br />
-                  {cloudMsg}
-                  <br />
-                  <small className="text-gray-500">
-                    Reload/close er age Setup → 🔄 এখনই Sync চাপুন + “synced ✅” dekhe nin. Incognito / নতুন browser হলে same email + same দোকানে login করুন।
+                  <span className="text-gray-600">
+                    সব ঠিক করতে 1 বার reload/refresh দিন ✅ (চিন্তা নেই, data safe থাকবে)
+                  </span>
+                  <div className="mt-2 flex gap-2">
+                    <Btn small color="pink" onClick={() => location.reload()}>
+                      🔄 Reload দিন
+                    </Btn>
+                    <Btn small color="gray" onClick={() => void pushNow()}>
+                      ☁️ আবার Sync
+                    </Btn>
+                  </div>
+                  <small className="text-gray-400">
+                    কারণ: {cloudMsg.replace(/^❌\s*/, "").slice(0, 160)}
                   </small>
                 </div>
               </Card>
