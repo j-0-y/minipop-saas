@@ -1,0 +1,6 @@
+{
+  "name": "বেবি শপ SaaS",
+  "description": "Baby clothing stock, Facebook orders, Steadfast courier tracking, profit/loss — mobile-first SaaS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
