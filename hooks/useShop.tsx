@@ -300,6 +300,30 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     [applyEvent]
   );
 
+  /** Auto re-sync: sudhu STRICT-notun cloud data apply hoy.
+   *  Pending push thakle / tab lukano thakle skip — tai local kokhono harabe na. */
+  const pullNow = useCallback(async () => {
+    if (!authed || !shopId || !ready) return;
+    if (pendingRef.current) return;
+    if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+    try {
+      const sb = getSupabase();
+      if (!sb) return;
+      const r = await sb.from("shops").select("data,updated_at").eq("id", shopId).maybeSingle();
+      if (r.error || !r.data?.data) return;
+      const remoteTs = r.data.updated_at || 0;
+      if (remoteTs <= lastPush.current) return;
+      const dd = r.data.data as ShopData;
+      if (!dd.products) return;
+      const nd = normalize(dd);
+      lastPush.current = remoteTs;
+      setDb(nd);
+      persistLocal(nd);
+      setCloudMsg("☁️ live ✅ — update এসেছে");
+      if (role === "owner") drain(shopId);
+    } catch {}
+  }, [authed, shopId, ready, role, drain]);
+
   /** boot: cloud pull (local migrate if cloud empty + owner has data) */
   useEffect(() => {
     if (!authed || !shopId) {
@@ -420,6 +444,28 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authed, shopId]);
+
+  /** Safety net (existing flow untouched): proti 60s + tab focus + net-back-e auto pull.
+   *  Realtime miss holeo update ese jabe, hat diye Sync chapতে hobe na. */
+  useEffect(() => {
+    if (!authed || !shopId) return;
+    const t = setInterval(() => {
+      void pullNow();
+    }, 60000);
+    const onFocus = () => {
+      void pullNow();
+    };
+    const onOnline = () => {
+      void pullNow();
+    };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [authed, shopId, pullNow]);
 
   const value = useMemo(
     () => ({ db, ready, cloudMsg, mutate, mutateAndSync, pushNow, notify, unread, markRead }),
