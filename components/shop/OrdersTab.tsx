@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import { useAuth } from "@/hooks/useAuth";
-import { steadApi, createParcel, bulkParcels } from "@/lib/api";
+import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError } from "@/lib/api";
 import {
   uid,
   todayBn,
@@ -16,7 +16,7 @@ import {
 } from "@/lib/utils";
 import { restoreInto } from "@/lib/stock";
 import type { Order, OrderItem, OrderStatus, Product } from "@/lib/types";
-import { Btn, Card, Modal, Empty, inputCls } from "@/components/ui";
+import { Btn, Card, Modal, Empty, Spinner, inputCls } from "@/components/ui";
 import ProductImg from "@/components/shared/ProductImg";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -140,7 +140,10 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
   const ship = { ...DEFAULT_SHIP, ...(db.settings?.ship || {}) };
   const total = items.reduce((a, x) => a + x.qty * x.price, 0);
   const fee = ship[zone]?.fee || 0;
-  const codVal = cod === "" ? total + fee : +cod || 0;
+  // COD: khali thakle auto = total+fee. Negative / ulta-palta likhle auto-tei porbe (screenshot er "-9" bug fix).
+  // type="text" + inputMode numeric use kora hoyeche jate mobile spinner (up/down arrow) na ase — legacy-r moto.
+  const parsedCod = parseInt((cod || "").replace(/[^0-9]/g, ""), 10);
+  const codVal = cod.trim() === "" || !(parsedCod > 0) ? total + fee : parsedCod;
 
   const addItem = () => {
     const p = db.products.find((x) => x.id === pid);
@@ -180,8 +183,16 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
       alert("নাম, ফোন, ঠিকানা দিন");
       return;
     }
+    if (!/^01\d{9}$/.test(phone.trim())) {
+      alert("⚠️ ফোন ভুল! 11 digit দিন (01XXXXXXXXX) — নাহলে Steadfast parcel যাবে না।");
+      return;
+    }
     if (!items.length) {
       alert("অন্তত ১টা ড্রেস যোগ করুন");
+      return;
+    }
+    if (!(codVal > 0)) {
+      alert("⚠️ COD ৳ ঠিক করুন (মোট + ডেলিভারি)। খালি রাখলে auto হিসাব হবে।");
       return;
     }
     setBusy(true);
@@ -301,8 +312,11 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             notify("📦 Parcel তৈরি ✅", `${id} → Steadfast CID ${r.cid}`);
             alert(`✅ অর্ডার ${id} সেভ + parcel পাঠানো! (CID: ${r.cid})`);
           } else {
+            const why = steadLastError();
             notify("⚠️ Parcel যায়নি", `${id} — সবুজ বাটনে পাঠান`);
-            alert(`✅ অর্ডার ${id} সেভ!\n⚠️ Parcel auto যায়নি — সবুজ বাটনে পাঠান।`);
+            alert(
+              `✅ অর্ডার ${id} সেভ!\n⚠️ Parcel auto যায়নি — সবুজ বাটনে পাঠান।\n\nকারণ: ${why || "key/balance/phone চেক করুন"}\n👉 সেটআপ → Steadfast API Setup / 💰 ব্যালেন্স চাপুন।`
+            );
           }
         } else {
           alert(`✅ অর্ডার ${id} সেভ! স্টক কমে গেছে।`);
@@ -382,7 +396,16 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             </div>
           )}
           <div className="flex gap-2">
-            <input className={inputCls} type="number" value={qty} onChange={(e) => setQty(e.target.value)} />
+            <input
+              className={inputCls}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              min={1}
+              placeholder="Qty"
+              value={qty}
+              onChange={(e) => setQty(e.target.value.replace(/[^0-9]/g, "") || "1")}
+            />
             <Btn small color="blue" onClick={addItem}>
               + যোগ
             </Btn>
@@ -403,11 +426,14 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             <small className="text-xs font-bold">💰 COD ৳ (customer দিবে — Steadfast এ যাবে)</small>
             <input
               className={inputCls}
-              type="number"
-              placeholder={`auto = ${total + fee}`}
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder={`auto = ${total + fee} (খালি রাখলে auto)`}
               value={cod}
               onChange={(e) => {
-                setCod(e.target.value);
+                // sudhu digit rakhbo — minus/spinner bug jate COD -9 na hoy
+                setCod(e.target.value.replace(/[^0-9]/g, ""));
                 setCodManual(true);
               }}
             />
@@ -441,13 +467,15 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
 
 /* ---------------- Orders tab ---------------- */
 export default function OrdersTab() {
-  const { db, mutate, notify } = useShop();
+  const { db, mutate, notify, ready, cloudMsg } = useShop();
   const { role } = useAuth();
   const staff = role === "staff";
   const [q, setQ] = useState("");
   const [f, setF] = useState<string>("");
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
+
+  const syncing = !ready || cloudMsg.includes("⏳") || cloudMsg.includes("সংযোগ নেই");
 
   const list = db.orders.filter((o) => {
     const hay = (o.customer + o.phone + o.id + (o.steadfastId || "") + (o.trackingCode || "")).toLowerCase();
@@ -527,7 +555,7 @@ export default function OrdersTab() {
   };
 
   const setCod = (o: Order, v: string) => {
-    const n = parseInt(v);
+    const n = parseInt(String(v || "").replace(/[^0-9]/g, ""), 10);
     if (!(n > 0)) {
       alert("সঠিক টাকা দিন");
       return;
@@ -554,7 +582,7 @@ export default function OrdersTab() {
     }
     const j = await steadApi(`/status_by_cid/${encodeURIComponent(o.steadfastId)}`, "GET");
     if (!j) {
-      alert("Track ব্যর্থ — key/balance চেক করুন");
+      alert(`Track ব্যর্থ — key/balance চেক করুন\n\nকারণ: ${steadLastError() || "network"}`);
       return;
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -580,7 +608,7 @@ export default function OrdersTab() {
     if (!confirm(`Steadfast এ পাঠাবেন?\n${o.customer}\nমাল: ${o.items.map((i) => i.productName + " x" + i.qty).join(", ")}\nCOD ৳${codOf(o)}`)) return;
     const r = await createParcel(o);
     if (!r) {
-      alert("পাঠানো যায়নি — key/balance চেক করুন");
+      alert(`পাঠানো যায়নি — key/balance/phone/COD চেক করুন\n\nকারণ: ${steadLastError() || "unknown"}\n👉 সেটআপ → 💰 ব্যালেন্স চাপুন।`);
       return;
     }
     mutate((d) => {
@@ -623,7 +651,45 @@ export default function OrdersTab() {
       });
     });
     if (ok) notify("📦 Bulk parcel ✅", `${ok}টা পাঠানো হয়েছে`);
-    alert(`✅ ${ok}টা parcel তৈরি! (মোট ${pend.length}টা)`);
+    alert(
+      `✅ ${ok}টা parcel তৈরি! (মোট ${pend.length}টা)` +
+        (ok < pend.length ? `\n\nবাকিগুলো যায়নি — কারণ: ${steadLastError() || "response এ আসেনি, order list চেক করুন"}` : "")
+    );
+  };
+
+  const copyCid = async (cid: string) => {
+    try {
+      await navigator.clipboard.writeText(cid);
+      alert("✅ CID copy হয়েছে!");
+    } catch {
+      prompt("CID কপি করুন:", cid);
+    }
+  };
+
+  const doReturnRequest = async (o: Order) => {
+    if (!o.steadfastId) {
+      alert("আগে Consignment ID থাকতে হবে");
+      return;
+    }
+    const reason = prompt("Return reason (Steadfast এ যাবে):", (o.note || "").trim() || "Customer return") || "";
+    if (!confirm(`CID ${o.steadfastId} এর return request পাঠাবেন?\n\nNote: parcel এখনো rider নেয়নি (in_review/pending) হলে dashboard থেকে Cancel করুন — return request চলতি/পৌঁছানো মালের জন্য।`))
+      return;
+    const j = await returnParcel(o.steadfastId, reason);
+    if (j) {
+      mutate((d) => {
+        d.moves.unshift({
+          id: `${Date.now()}rr`,
+          date: new Date().toLocaleString("bn-BD"),
+          text: `↩️ Return request ${o.id} (CID ${o.steadfastId})`,
+        });
+      });
+      notify("↩️ Return request গেছে", `${o.id} • ${o.customer}`);
+      alert(
+        `✅ Request গেছে!\n\nSteadfast dashboard → Return/Parcel Return section এ 'pending' দেখাবে → approved → processing → completed হলে মাল ফেরত আসবে।\nConsignment সাথে সাথে বদলাবে NA — এটাই নিয়ম।`
+      );
+    } else {
+      alert(`❌ যায়নি — Steadfast বলল: ${steadLastError() || "error"}`);
+    }
   };
 
   const copyReply = async (o: Order) => {
@@ -666,8 +732,25 @@ export default function OrdersTab() {
       </div>
 
       <div className="mt-2">
-        {list.length === 0 && <Empty text="কোনো অর্ডার নেই। Facebook মেসেজ পেলেই যোগ করুন।" />}
-        {list.map((o) => {
+        {syncing && db.orders.length === 0 ? (
+          <Spinner text="☁️ Cloud থেকে order আসছে... (Incognito হলে আগে login করুন — same shop)" />
+        ) : (
+          <>
+            {!syncing && cloudMsg.startsWith("❌") && db.orders.length === 0 ? (
+              <Card className="mb-3 border-2 border-red-200">
+                <div className="text-sm">
+                  <b>⚠️ Cloud sync হয়নি</b>
+                  <br />
+                  {cloudMsg}
+                  <br />
+                  <small className="text-gray-500">
+                    Incognito / নতুন browser হলে আগে login করুন (same email + same দোকান)। ভুল shop / net off থাকলেও খালি দেখাবে।
+                  </small>
+                </div>
+              </Card>
+            ) : null}
+            {list.length === 0 && !syncing && <Empty text="কোনো অর্ডার নেই। Facebook মেসেজ পেলেই যোগ করুন।" />}
+            {list.map((o) => {
           const inc = (o.incoming || []).reduce((a, t) => a + t.qty, 0);
           return (
             <Card key={o.id} className="mb-3">
@@ -703,12 +786,15 @@ export default function OrdersTab() {
               <div className="mt-1 text-sm">
                 <small>💰 COD ৳: </small>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   className="inline-block w-[110px] rounded-lg border border-pink-200 p-1.5"
                   defaultValue={codOf(o)}
                   key={o.id + "-" + codOf(o)}
                   onBlur={(e) => {
-                    if (+e.target.value !== codOf(o)) setCod(o, e.target.value);
+                    const v = e.target.value.replace(/[^0-9]/g, "");
+                    if (+v !== codOf(o)) setCod(o, v);
                   }}
                 />
               </div>
@@ -771,15 +857,27 @@ export default function OrdersTab() {
                     </option>
                   ))}
                 </select>
-                <input
-                  className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-white p-2.5"
-                  placeholder="Consignment ID"
-                  defaultValue={o.steadfastId || ""}
-                  key={o.id + "-cid"}
-                  onBlur={(e) => {
-                    if (e.target.value.trim() !== (o.steadfastId || "")) setStead(o, e.target.value);
-                  }}
-                />
+                {o.steadfastId ? (
+                  // legacy parity: CID একবার বসলে non-editable + tap = copy (ভুলে বদলে double parcel আটকাতে)
+                  <input
+                    className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-gray-100 p-2.5"
+                    value={o.steadfastId}
+                    readOnly
+                    title="tap = copy (বদলাতে চাইলে ✏️ এডিট)"
+                    onClick={() => copyCid(o.steadfastId || "")}
+                    key={o.id + "-cid-locked"}
+                  />
+                ) : (
+                  <input
+                    className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-white p-2.5"
+                    placeholder="Consignment ID"
+                    defaultValue=""
+                    key={o.id + "-cid"}
+                    onBlur={(e) => {
+                      if (e.target.value.trim() !== "") setStead(o, e.target.value);
+                    }}
+                  />
+                )}
               </div>
               <div className="mt-1.5 flex gap-1.5">
                 <Btn small color="blue" onClick={() => track(o)}>
@@ -789,6 +887,14 @@ export default function OrdersTab() {
                   📦 API দিয়ে পাঠান
                 </Btn>
               </div>
+              {o.steadfastId ? (
+                <div className="mt-1.5">
+                  <Btn small color="orange" onClick={() => doReturnRequest(o)}>
+                    ↩️ Steadfast এ return request
+                  </Btn>{" "}
+                  <small className="text-gray-400">(parcel cancel/ফেরতের জন্য)</small>
+                </div>
+              ) : null}
               <div className="mt-1.5 flex gap-1.5">
                 {!staff && (
                   <Btn small color="blue" onClick={() => openEdit(o)}>
@@ -807,6 +913,8 @@ export default function OrdersTab() {
             </Card>
           );
         })}
+          </>
+        )}
       </div>
 
       {modal && <OrderModal editing={editing} onClose={() => { setModal(false); setEditing(null); }} />}

@@ -33,12 +33,17 @@ interface SteadResp {
 }
 
 /** Steadfast proxy — Vercel env key use kore, browser key lage na. quiet=true hole alert nai. */
+let lastSteadErr = "";
+export function steadLastError(): string {
+  return lastSteadErr;
+}
 export async function steadApi(
   path: string,
   method: "GET" | "POST" = "GET",
   body?: unknown,
   quiet = false
 ): Promise<SteadResp | null> {
+  lastSteadErr = "";
   try {
     const r = await fetch(`/api/steadfast${path}`, {
       method,
@@ -49,13 +54,25 @@ export async function steadApi(
     const j = (await r.json().catch(() => ({}))) as SteadResp;
     if (r.ok || j.status === 200) return j;
     // proxy fail → browser backup key diye direct (file/legacy ba env-missing case)
+    // proxy-r error ta mone rakho, jate UI te karon dekhano jay (env missing / balance / phone / COD)
+    const proxyMsg =
+      (j as { error?: string }).error || JSON.stringify(j).slice(0, 250) || `HTTP ${r.status}`;
+    lastSteadErr = proxyMsg;
     const direct = await directCall(path, method, body);
-    if (direct) return direct;
-    if (!quiet) throw new Error(JSON.stringify(j).slice(0, 200));
+    if (direct) {
+      lastSteadErr = "";
+      return direct;
+    }
+    if (!lastSteadErr) lastSteadErr = proxyMsg;
+    if (!quiet) throw new Error(lastSteadErr.slice(0, 250));
     return null;
   } catch (e) {
     const direct = await directCall(path, method, body);
-    if (direct) return direct;
+    if (direct) {
+      lastSteadErr = "";
+      return direct;
+    }
+    if (!lastSteadErr) lastSteadErr = e instanceof Error ? e.message.slice(0, 250) : "network error";
     if (!quiet) throw e;
     return null;
   }
@@ -81,13 +98,15 @@ async function directCall(path: string, method: string, body?: unknown): Promise
     });
     const j = (await r.json().catch(() => ({}))) as SteadResp;
     if (r.ok || j.status === 200) return j;
+    // Steadfast validation msg (phone/COD/duplicate) ta UI te dekhanor jonno
+    lastSteadErr = JSON.stringify(j).slice(0, 250) || `HTTP ${r.status}`;
     return null;
   } catch {
     return null;
   }
 }
 
-/** Single parcel create — returns {cid, tracking, status} or null */
+/** Single parcel create — returns {cid, tracking, status} or null (fail hole steadLastError() e karon) */
 export async function createParcel(o: Order): Promise<{
   cid: string;
   tracking: string;
@@ -102,6 +121,26 @@ export async function createParcel(o: Order): Promise<{
       status: c.status || "in_review",
     };
   }
+  // j thakleo consignment na thakle (duplicate invoice / validation fail) karon ta rakho
+  if (!lastSteadErr && j) lastSteadErr = JSON.stringify(j).slice(0, 250);
+  return null;
+}
+
+/** Return request — legacy parity (/create_return_request). returns {id} or null */
+export async function returnParcel(
+  consignmentId: string,
+  reason: string
+): Promise<{ id?: string | number } | null> {
+  const cidNum = /^\d+$/.test(consignmentId.trim())
+    ? parseInt(consignmentId.trim(), 10)
+    : consignmentId.trim();
+  const j = await steadApi("/create_return_request", "POST", { consignment_id: cidNum, reason }, true);
+  if (!j) return null;
+  const ok =
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (j as any).id != null || j.status === 200 || String((j as any).message || "").toLowerCase().includes("success");
+  if (ok) return j as { id?: string | number };
+  if (!lastSteadErr) lastSteadErr = JSON.stringify(j).slice(0, 250);
   return null;
 }
 
