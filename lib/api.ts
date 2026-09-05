@@ -145,11 +145,27 @@ export async function returnParcel(
 }
 
 /** Courier fraud lookup — server proxy diye (api/fraud-check.js). Fail hole null (sudhu local history dekhabe). */
+export interface FraudCourier {
+  name: string;
+  orders: number;
+  delivered: number;
+  cancelled: number;
+  rate: number;
+  rating?: string;
+}
+export interface FraudReportItem {
+  title: string;
+  detail?: string;
+}
 export interface FraudReport {
   total: number;
   delivered: number;
   cancelled: number;
   rate: number;
+  couriers?: FraudCourier[];
+  reports?: FraudReportItem[];
+  source?: string;
+  portalNote?: string;
 }
 export async function fraudCheck(phone: string): Promise<FraudReport | null> {
   try {
@@ -165,13 +181,36 @@ export async function fraudCheck(phone: string): Promise<FraudReport | null> {
       delivered?: number;
       cancelled?: number;
       rate?: number;
+      couriers?: FraudCourier[];
+      reports?: FraudReportItem[];
+      source?: string;
+      portalNote?: string;
     } | null;
     if (r.ok && j && j.ok) {
+      const cs = Array.isArray(j.couriers) ? j.couriers : [];
+      const rp = Array.isArray(j.reports) ? j.reports : [];
       return {
         total: +j.total! || 0,
         delivered: +j.delivered! || 0,
         cancelled: +j.cancelled! || 0,
         rate: +j.rate! || 0,
+        couriers: cs
+          .filter((c) => c && ((+c.orders || 0) > 0 || (c.rating || "").trim() !== ""))
+          .slice(0, 6)
+          .map((c) => ({
+            name: String(c.name || "Courier"),
+            orders: +c.orders || 0,
+            delivered: +c.delivered || 0,
+            cancelled: +c.cancelled || 0,
+            rate: +c.rate || 0,
+            rating: String(c.rating || ""),
+          })),
+        reports: rp
+          .filter((x) => x && (x.title || "").trim() !== "")
+          .slice(0, 5)
+          .map((x) => ({ title: String(x.title || "").slice(0, 80), detail: String(x.detail || "").slice(0, 140) })),
+        source: String(j.source || ""),
+        portalNote: String(j.portalNote || ""),
       };
     }
     return null;
