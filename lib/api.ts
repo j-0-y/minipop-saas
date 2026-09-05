@@ -248,9 +248,22 @@ async function adminFetch(path: string, init?: RequestInit): Promise<unknown> {
     cache: "no-store",
     headers: { "Content-Type": "application/json", ...(init?.headers || {}), Authorization: `Bearer ${t}` },
   });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error((j as { error?: string }).error || "API error");
-  return j;
+  const txt = await r.text().catch(() => "");
+  let j: { error?: string; message?: string; msg?: string } | null = null;
+  try {
+    j = txt ? (JSON.parse(txt) as { error?: string; message?: string; msg?: string }) : null;
+  } catch {
+    j = null;
+  }
+  if (!r.ok) {
+    // asol karon dekhao: server error / Supabase message / 404 (file missing)
+    throw new Error((j && (j.error || j.message || j.msg)) || (!j ? `HTTP ${r.status} (API file missing?)` : `HTTP ${r.status}`));
+  }
+  try {
+    return txt ? JSON.parse(txt) : {};
+  } catch {
+    return {};
+  }
 }
 
 export const adminApi = {
