@@ -9,7 +9,7 @@ type Range = "day" | "week" | "month" | "all";
 const CHS = ["Facebook Boost", "FB Ad Manager", "TikTok Boost", "Page Admin/Moderator", "অন্যান্য"];
 
 export default function ReportsTab() {
-  const { db, mutate } = useShop();
+  const { db, mutateAndSync } = useShop();
   const [range, setRange] = useState<Range>("day");
   const [ch, setCh] = useState(CHS[0]);
   const [amt, setAmt] = useState("");
@@ -27,17 +27,23 @@ export default function ReportsTab() {
     if (range === "month") return n - 30 * 864e5;
     return 0;
   };
-  const inR = (ts?: number) => (range === "all" ? true : !!ts && ts >= cutoff());
+  // ts string/number jai hok — number-e convert kore compare (purano device er data safe)
+  const inR = (ts?: number | string) => {
+    if (range === "all") return true;
+    const t = +(ts || 0);
+    return !!t && t >= cutoff();
+  };
 
   const list = db.orders.filter(
-    (o) => o.status !== "Cancelled" && o.status !== "Returned" && (range === "all" ? true : o.ts) && inR(o.ts)
+    (o) => o && o.status !== "Cancelled" && o.status !== "Returned" && (range === "all" ? true : !!o.ts) && inR(o.ts)
   );
   let rev = 0,
     cogs = 0,
     chg = 0;
   const byDay: Record<string, { n: number; t: number }> = {};
   list.forEach((o) => {
-    rev += Math.max(0, codOf(o) - (o.dcharge || 0));
+    // বিক্রি = COD (customer ja dey / Steadfast ja tole) — cash-correct
+    rev += Math.max(0, codOf(o));
     chg += (o.charge != null ? o.charge : o.dcost) || 0;
     (o.items || []).forEach((it) => {
       cogs += buyOf(it, db.products) * (it.qty || 0);
@@ -51,7 +57,7 @@ export default function ReportsTab() {
   const adSum = ads.reduce((s, a) => s + (+a.amount || 0), 0);
   const pf = rev - cogs - chg - adSum;
 
-  const saveAd = () => {
+  const saveAd = async () => {
     const v = +amt || 0;
     if (!(v > 0)) {
       alert("টাকার পরিমাণ দিন");
@@ -59,7 +65,11 @@ export default function ReportsTab() {
     }
     const dv = dt || new Date().toISOString().slice(0, 10);
     const ts = new Date(dv + "T12:00:00").getTime();
-    mutate((d) => {
+    if (!ts) {
+      alert("তারিখ ঠিক নেই");
+      return;
+    }
+    await mutateAndSync((d) => {
       if (editId) {
         const a = d.ads.find((x) => x.id === editId);
         if (a) {
@@ -97,10 +107,24 @@ export default function ReportsTab() {
     window.scrollTo(0, 0);
   };
 
-  const delAd = (id: string) => {
-    mutate((d) => {
+  const delAd = async (id: string) => {
+    if (!confirm("এড খরচ মুছবেন?")) return;
+    await mutateAndSync((d) => {
       d.ads = d.ads.filter((a) => a.id !== id);
     });
+  };
+
+  // Ad tarikh sob device e ek rokom dekhao (locale jhamela-mukto DD/MM/YYYY)
+  const adLabel = (a: { ts?: number; label?: string }) => {
+    const t = +(a.ts || 0);
+    if (t) {
+      const d = new Date(t);
+      if (!isNaN(d.getTime())) {
+        const p = (n: number) => String(n).padStart(2, "0");
+        return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
+      }
+    }
+    return a.label || "-";
   };
 
   return (
@@ -139,6 +163,11 @@ export default function ReportsTab() {
         <small className="text-gray-400">
           ডেলিভারি চার্জ: ৳{chg} (webhook actual ele oitai) • Cancel/Return বাদ
         </small>
+        {list.length === 0 && adSum > 0 && (
+          <div className="mt-2 rounded-xl bg-yellow-50 p-2 text-xs text-yellow-800">
+            💡 বিক্রি ০, কিন্তু ৳{adSum} এড খরচ আছে — তাই নিট {pf}। Entry ভুল হলে নিচে ✕ দিয়ে মুছুন।
+          </div>
+        )}
         <div className="mt-2 text-[13px]">
           {Object.keys(byDay).map((k) => (
             <div key={k}>
@@ -173,9 +202,9 @@ export default function ReportsTab() {
         <div className="mt-2 text-[13px]">
           {ads.slice(0, 30).map((a) => (
             <div key={a.id} className="mt-1.5 rounded-[10px] bg-pink-50 p-2">
-              📢 {a.ch} — ৳{a.amount} <small className="text-gray-400">({a.label})</small>{" "}
+              📢 {a.ch} — ৳{a.amount} <small className="text-gray-400">({adLabel(a)})</small>{" "}
               <button onClick={() => startEdit(a.id)}>✏️</button>{" "}
-              <button onClick={() => delAd(a.id)}>✕</button>
+              <button onClick={() => void delAd(a.id)}>✕</button>
             </div>
           ))}
           {ads.length === 0 && <Empty text="এই সময়ে এড খরচ নেই" />}
