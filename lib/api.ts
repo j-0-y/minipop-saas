@@ -264,6 +264,8 @@ export const adminApi = {
   shops: () => adminFetch("/api/admin/shops"),
   createShop: (p: { id: string; owner_email: string | null }) =>
     adminFetch("/api/admin/shops", { method: "POST", body: JSON.stringify(p) }),
+  updateShop: (p: { id: string; owner_email: string | null }) =>
+    adminFetch("/api/admin/shops", { method: "PUT", body: JSON.stringify(p) }),
   deleteShop: (shop: string) =>
     adminFetch(`/api/admin/shops?shop=${encodeURIComponent(shop)}`, { method: "DELETE" }),
 };
