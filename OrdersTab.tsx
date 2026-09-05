@@ -523,6 +523,12 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
                     })}
                   </div>
                 )}
+                {courierFraud.report?.source ? (
+                  <div className="mt-1 text-[11px] text-gray-400">
+                    via {courierFraud.report.source === "steadfast" ? "Steadfast dashboard" : courierFraud.report.source === "fraudbd" ? "courier record (paid)" : "free courier record"}
+                    {courierFraud.report.portalNote ? ` • portal: ${courierFraud.report.portalNote}` : ""}
+                  </div>
+                ) : null}
                 {(courierFraud.report?.reports?.length || 0) > 0 && (
                   <div className="mt-1 rounded-lg border border-red-300 bg-white p-1.5 text-xs">
                     <b className="text-red-700">📝 Merchant fraud report:</b>

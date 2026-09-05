@@ -164,6 +164,8 @@ export interface FraudReport {
   rate: number;
   couriers?: FraudCourier[];
   reports?: FraudReportItem[];
+  source?: string;
+  portalNote?: string;
 }
 export async function fraudCheck(phone: string): Promise<FraudReport | null> {
   try {
@@ -181,6 +183,8 @@ export async function fraudCheck(phone: string): Promise<FraudReport | null> {
       rate?: number;
       couriers?: FraudCourier[];
       reports?: FraudReportItem[];
+      source?: string;
+      portalNote?: string;
     } | null;
     if (r.ok && j && j.ok) {
       const cs = Array.isArray(j.couriers) ? j.couriers : [];
@@ -205,6 +209,8 @@ export async function fraudCheck(phone: string): Promise<FraudReport | null> {
           .filter((x) => x && (x.title || "").trim() !== "")
           .slice(0, 5)
           .map((x) => ({ title: String(x.title || "").slice(0, 80), detail: String(x.detail || "").slice(0, 140) })),
+        source: String(j.source || ""),
+        portalNote: String(j.portalNote || ""),
       };
     }
     return null;

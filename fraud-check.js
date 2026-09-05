@@ -7,8 +7,7 @@
 //  2) Free lookup ............. key lage na (coverage kom hote pare)
 //
 // Client: POST /api/fraud-check {phone:"01XXXXXXXXX"}
-//   -> 200 {ok:true, source, total, delivered, cancelled, rate, couriers:[...], reports:[{title,detail}]}
-//   -> 502 {ok:false, error}
+//   -> 200 {ok:true, source, total, delivered, cancelled, rate, couriers:[...], reports:[...], portalNote}
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -85,10 +84,13 @@ export default async function handler(req, res) {
   // ---------- 1) Steadfast portal (dashboard-er endpoint, env login thakle) ----------
   // Warm instance-e session reuse hoy; na hole proti bar login (2-4 sec lagte pare).
   let portalJar = globalThis.__steadfastPortalJar || null;
+  let portalTried = false;
+  let portalNote = '';
   try {
     const email = process.env.STEADFAST_PORTAL_EMAIL;
     const password = process.env.STEADFAST_PORTAL_PASSWORD;
     if (email && password) {
+      portalTried = true;
       const BASE = 'https://merchant.packzy.com';
       const jar = {};
       const grab = (r) => {
@@ -170,16 +172,20 @@ export default async function handler(req, res) {
             else if (s.includes('cancel')) cancelled++;
           }
           const total = list.length;
-          return res.status(200).json({
-            ok: true,
-            source: 'steadfast',
-            total,
-            delivered,
-            cancelled,
-            rate: rateOf('', delivered, total),
-            couriers: total ? [{ name: 'Steadfast', orders: total, delivered, cancelled, rate: rateOf('', delivered, total), rating: frauds ? `${frauds} fraud flag` : '' }] : [],
-            reports,
-          });
+          // portal-e record thakle eitai final (dashboard-er data); na thakle free lookup try koro
+          if (total > 0 || reports.length > 0) {
+            return res.status(200).json({
+              ok: true,
+              source: 'steadfast',
+              total,
+              delivered,
+              cancelled,
+              rate: rateOf('', delivered, total),
+              couriers: total ? [{ name: 'Steadfast', orders: total, delivered, cancelled, rate: rateOf('', delivered, total), rating: frauds ? `${frauds} fraud flag` : '' }] : [],
+              reports,
+            });
+          }
+          // portal login thik, kintu number-e record nai — free aggregator-e dekho
         }
       }
     }
@@ -187,6 +193,7 @@ export default async function handler(req, res) {
     globalThis.__steadfastPortalJar = null;
     // niche free lookup-e porbe; karon ta error-e thakbe jodi free-o fail kore
     var portalErr = String((e && e.message) || e).slice(0, 100);
+    if (portalTried) portalNote = portalErr;
   }
 
   // ---------- 2) Free lookup ----------
@@ -246,7 +253,7 @@ export default async function handler(req, res) {
       }
     }
     const rate = rateOf(d.delivery_rate ?? d.success_rate, delivered, total);
-    return res.status(200).json({ ok: true, source: 'free', total, delivered, cancelled, rate, couriers, reports: [] });
+    return res.status(200).json({ ok: true, source: 'free', total, delivered, cancelled, rate, couriers, reports: [], portalNote: portalNote || undefined });
   } catch (e) {
     const extra = typeof portalErr !== 'undefined' && portalErr ? ` (portal: ${portalErr})` : '';
     return res.status(502).json({ ok: false, error: 'lookup failed: ' + String(e).slice(0, 120) + extra });
