@@ -257,7 +257,11 @@ async function adminFetch(path: string, init?: RequestInit): Promise<unknown> {
   }
   if (!r.ok) {
     // asol karon dekhao: server error / Supabase message / 404 (file missing)
-    throw new Error((j && (j.error || j.message || j.msg)) || (!j ? `HTTP ${r.status} (API file missing?)` : `HTTP ${r.status}`));
+    if (!j) {
+      if (r.status === 404) throw new Error("HTTP 404 (API file missing?)");
+      throw new Error(`HTTP ${r.status} (server error?)`);
+    }
+    throw new Error(j.error || j.message || j.msg || `HTTP ${r.status}`);
   }
   try {
     return txt ? JSON.parse(txt) : {};
