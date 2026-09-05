@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import { useAuth } from "@/hooks/useAuth";
-import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError } from "@/lib/api";
+import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError, fraudCheck, type FraudReport } from "@/lib/api";
 import {
   uid,
   todayBn,
@@ -116,7 +116,7 @@ function QuickReply() {
 interface DraftItem extends OrderItem {}
 
 function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () => void }) {
-  const { db, mutate, notify } = useShop();
+  const { db, mutateAndSync, notify } = useShop();
   const [name, setName] = useState(editing?.customer || "");
   const [phone, setPhone] = useState(editing?.phone || "");
   const [addr, setAddr] = useState(editing?.address || "");
@@ -144,6 +144,53 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
   // type="text" + inputMode numeric use kora hoyeche jate mobile spinner (up/down arrow) na ase — legacy-r moto.
   const parsedCod = parseInt((cod || "").replace(/[^0-9]/g, ""), 10);
   const codVal = cod.trim() === "" || !(parsedCod > 0) ? total + fee : parsedCod;
+  // Legacy parity: item/zone বদলালে COD box-e auto টাকা ভরে থাকবে (user না ছুঁলে)
+  useEffect(() => {
+    if (!codManual && items.length > 0) setCod(String(total + fee));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [total, fee, items.length, codManual]);
+
+  /* ---------------- Fraud check (Steadfast-style) ----------------
+     1) Nijer dokaner history (instant, offline eo chole)
+     2) Courier history (server proxy diye, fail hole sudhu 1 dekhabo) */
+  const phoneOk = /^01\d{9}$/.test(phone.trim());
+  const localFraud = useMemo(() => {
+    if (!phoneOk) return null;
+    const prev = db.orders.filter((o) => o.phone === phone.trim() && (!editing || o.id !== editing.id));
+    const totalP = prev.length;
+    const delivered = prev.filter((o) => o.status === "Delivered").length;
+    const bad = prev.filter((o) => o.status === "Cancelled" || o.status === "Returned").length;
+    const pending = totalP - delivered - bad;
+    return { total: totalP, delivered, bad, pending };
+  }, [db.orders, phone, phoneOk, editing]);
+  const [courierFraud, setCourierFraud] = useState<{ loading: boolean; report?: FraudReport; error?: string } | null>(null);
+  const [fraudRetry, setFraudRetry] = useState(0);
+  useEffect(() => {
+    if (!phoneOk) {
+      setCourierFraud(null);
+      return;
+    }
+    let dead = false;
+    setCourierFraud({ loading: true });
+    const t = setTimeout(async () => {
+      const rep = await fraudCheck(phone.trim());
+      if (!dead) setCourierFraud(rep ? { loading: false, report: rep } : { loading: false, error: "courier history পাওয়া যায়নি" });
+    }, 700);
+    return () => {
+      dead = true;
+      clearTimeout(t);
+    };
+  }, [phone, phoneOk, fraudRetry]);
+  const fraudRisk = (): "high" | "mid" | "low" | "new" => {
+    const lb = localFraud?.bad || 0;
+    if (lb >= 2) return "high";
+    const cr = courierFraud?.report;
+    if (cr && cr.total >= 3 && cr.rate < 40) return "high";
+    if (lb === 1) return "mid";
+    if (cr && cr.total >= 3 && cr.rate < 70) return "mid";
+    if ((localFraud?.total || 0) === 0 && (!cr || cr.total === 0)) return "new";
+    return "low";
+  };
 
   const addItem = () => {
     const p = db.products.find((x) => x.id === pid);
@@ -179,6 +226,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
   };
 
   const save = async () => {
+    if (busy) return;
     if (!name.trim() || !phone.trim() || !addr.trim()) {
       alert("নাম, ফোন, ঠিকানা দিন");
       return;
@@ -194,6 +242,19 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
     if (!(codVal > 0)) {
       alert("⚠️ COD ৳ ঠিক করুন (মোট + ডেলিভারি)। খালি রাখলে auto হিসাব হবে।");
       return;
+    }
+    // Fraud HIGH hole confirm chara save hobe na
+    if (!editing && fraudRisk() === "high") {
+      const lf = localFraud;
+      const cr = courierFraud?.report;
+      if (
+        !confirm(
+          `⚠️ FRAUD RISK HIGH!\n\n🏠 নিজের দোকানে: ${lf?.total || 0}টা order — ❌ ${lf?.bad || 0} ক্যানসেল/রিটার্ন` +
+            (cr ? `\n🚚 Courier history: ${cr.total}টা — ✅ ${cr.delivered} • ❌ ${cr.cancelled} (${cr.rate}%)` : "") +
+            `\n\nAdvance ছাড়া পাঠাবেন না! তাও সেভ করবেন?`
+        )
+      )
+        return;
     }
     setBusy(true);
     try {
@@ -221,7 +282,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         }
         const z = zone;
         const nt = note.trim();
-        mutate((d) => {
+        await mutateAndSync((d) => {
           const o = d.orders.find((x) => x.id === editing.id);
           if (!o) return;
           restoreInto(d, orig);
@@ -278,7 +339,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
           note,
         };
         void nt;
-        mutate((d) => {
+        await mutateAndSync((d) => {
           for (const t of items) {
             const p = d.products.find((x) => x.id === t.productId);
             const v = p?.variants.find((x) => x.id === t.variantId);
@@ -295,7 +356,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         if (autoSend && !stead.trim()) {
           const r = await createParcel({ ...order, note });
           if (r) {
-            mutate((d) => {
+            await mutateAndSync((d) => {
               const o = d.orders.find((x) => x.id === id);
               if (!o) return;
               o.steadfastId = r.cid;
@@ -343,13 +404,77 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         )}
         <input className={inputCls} placeholder="কাস্টমার নাম *" value={name} onChange={(e) => setName(e.target.value)} />
         <div className="flex gap-2">
-          <input className={inputCls} placeholder="ফোন * 01XXXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <input className={inputCls} placeholder="ফোন * 01XXXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, "").slice(0, 11))} />
           <select className={inputCls} value={pay} onChange={(e) => setPay(e.target.value)}>
             {["COD", "bKash", "Nagad", "Rocket", "Bank", "Advance+DUE"].map((p) => (
               <option key={p}>{p}</option>
             ))}
           </select>
         </div>
+        {phone.trim() !== "" && (
+          <div
+            className={`my-1 rounded-xl border-2 p-2 text-[13px] ${
+              !phoneOk
+                ? "border-gray-200 bg-gray-50"
+                : fraudRisk() === "high"
+                  ? "border-red-500 bg-red-50"
+                  : fraudRisk() === "mid"
+                    ? "border-yellow-400 bg-yellow-50"
+                    : "border-green-300 bg-green-50"
+            }`}
+          >
+            <b>🛡️ Fraud check: {phone.trim() || "-"}</b>
+            {!phoneOk ? (
+              <div className="text-xs text-gray-500">11 digit পুরো লিখলেই রিপোর্ট আসবে</div>
+            ) : (
+              <>
+                <div className="mt-1 text-xs">
+                  🏠 নিজের দোকানে: <b>{localFraud?.total || 0}টা</b>
+                  {(localFraud?.total || 0) > 0 ? (
+                    <>
+                      {" "}— ✅ {localFraud?.delivered} ডেলিভারড • ❌ {localFraud?.bad} ক্যানসেল/রিটার্ন
+                      {(localFraud?.pending || 0) > 0 ? <> • ⏳ {localFraud?.pending} পেন্ডিং</> : null}
+                    </>
+                  ) : (
+                    " — নতুন কাস্টমার"
+                  )}
+                </div>
+                <div className="mt-1 text-xs">
+                  🚚 Courier history:{" "}
+                  {!courierFraud || courierFraud.loading ? (
+                    "⏳ চেক হচ্ছে..."
+                  ) : courierFraud.report ? (
+                    <>
+                      <b>{courierFraud.report.total}টা</b> — ✅ {courierFraud.report.delivered} • ❌{" "}
+                      {courierFraud.report.cancelled} ({courierFraud.report.rate}%)
+                    </>
+                  ) : (
+                    <>
+                      পাওয়া যায়নি{" "}
+                      <button
+                        className="font-bold text-blue-700 underline"
+                        onClick={() => setFraudRetry((n) => n + 1)}
+                      >
+                        আবার চেক
+                      </button>
+                    </>
+                  )}
+                </div>
+                <div className="mt-1 text-sm font-extrabold">
+                  {fraudRisk() === "high" ? (
+                    <span className="text-red-700">🔴 HIGH RISK — Advance ছাড়া পাঠাবেন না!</span>
+                  ) : fraudRisk() === "mid" ? (
+                    <span className="text-yellow-700">🟡 মাঝারি risk — ফোনে confirm করে নিন</span>
+                  ) : fraudRisk() === "new" ? (
+                    <span className="text-gray-600">⚪ নতুন নম্বর — সাবধানে পাঠান</span>
+                  ) : (
+                    <span className="text-green-700">🟢 ঠিক আছে</span>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        )}
         <textarea className={inputCls} rows={2} placeholder="ঠিকানা *" value={addr} onChange={(e) => onAddr(e.target.value)} />
         <div className="flex gap-2">
           <select
@@ -467,7 +592,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
 
 /* ---------------- Orders tab ---------------- */
 export default function OrdersTab() {
-  const { db, mutate, notify, ready, cloudMsg } = useShop();
+  const { db, mutate, mutateAndSync, notify, ready, cloudMsg } = useShop();
   const { role } = useAuth();
   const staff = role === "staff";
   const [q, setQ] = useState("");
@@ -493,10 +618,10 @@ export default function OrdersTab() {
     setModal(true);
   };
 
-  const setStatus = (o: Order, st: Order["status"]) => {
+  const setStatus = async (o: Order, st: Order["status"]) => {
     if (st === o.status) return;
     if (st === "Cancelled") {
-      mutate((d) => {
+      await mutateAndSync((d) => {
         const x = d.orders.find((y) => y.id === o.id);
         if (!x || x.status === "Cancelled" || x.status === "Returned") return;
         if (!x.steadfastId) {
@@ -514,17 +639,17 @@ export default function OrdersTab() {
       return;
     }
     if (st === "Returned") {
-      receive(o.id);
+      await receive(o.id);
       return;
     }
-    mutate((d) => {
+    await mutateAndSync((d) => {
       const x = d.orders.find((y) => y.id === o.id);
       if (x) x.status = st;
     });
   };
 
-  const receive = (id: string) => {
-    mutate((d) => {
+  const receive = async (id: string) => {
+    await mutateAndSync((d) => {
       const o = d.orders.find((x) => x.id === id);
       if (!o) return;
       const inc = o.incoming || [];
@@ -542,9 +667,9 @@ export default function OrdersTab() {
     });
   };
 
-  const del = (o: Order) => {
+  const del = async (o: Order) => {
     if (!confirm("ডিলিট করলে স্টক ফেরত আসবে। Sure?")) return;
-    mutate((d) => {
+    await mutateAndSync((d) => {
       const x = d.orders.find((y) => y.id === o.id);
       if (x && x.status !== "Cancelled" && x.status !== "Returned") {
         restoreInto(d, x.items);
@@ -611,7 +736,7 @@ export default function OrdersTab() {
       alert(`পাঠানো যায়নি — key/balance/phone/COD চেক করুন\n\nকারণ: ${steadLastError() || "unknown"}\n👉 সেটআপ → 💰 ব্যালেন্স চাপুন।`);
       return;
     }
-    mutate((d) => {
+    await mutateAndSync((d) => {
       const x = d.orders.find((y) => y.id === o.id);
       if (!x) return;
       x.steadfastId = r.cid;
@@ -633,7 +758,7 @@ export default function OrdersTab() {
     if (!confirm(`${pend.length}টা অর্ডার একসাথে পাঠাবেন?`)) return;
     const rows = await bulkParcels(pend);
     let ok = 0;
-    mutate((d) => {
+    await mutateAndSync((d) => {
       rows.forEach((r) => {
         const x = d.orders.find((y) => y.id === r.invoice);
         if (!x) return;
@@ -844,7 +969,7 @@ export default function OrdersTab() {
                 <div className="mt-1.5 rounded-lg bg-purple-50 p-2 text-xs">
                   📦 ফেরত আসছে: +{inc} pcs{" "}
                   {o.status === "Cancelled" && (
-                    <Btn small color="green" onClick={() => receive(o.id)}>
+                    <Btn small color="green" onClick={() => void receive(o.id)}>
                       📥 Return পেয়েছি
                     </Btn>
                   )}
@@ -854,7 +979,7 @@ export default function OrdersTab() {
                 <select
                   className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-white p-2.5"
                   value={o.status}
-                  onChange={(e) => setStatus(o, e.target.value as OrderStatus)}
+                  onChange={(e) => void setStatus(o, e.target.value as OrderStatus)}
                 >
                   {ALL_STATUS.map((s) => (
                     <option key={s} value={s}>
@@ -863,15 +988,24 @@ export default function OrdersTab() {
                   ))}
                 </select>
                 {o.steadfastId ? (
-                  // legacy parity: CID একবার বসলে non-editable + tap = copy (ভুলে বদলে double parcel আটকাতে)
-                  <input
-                    className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-gray-100 p-2.5"
-                    value={o.steadfastId}
-                    readOnly
-                    title="tap = copy (বদলাতে চাইলে ✏️ এডিট)"
-                    onClick={() => copyCid(o.steadfastId || "")}
-                    key={o.id + "-cid-locked"}
-                  />
+                  // legacy parity: CID একবার বসলে non-editable + copy (ভুলে বদলে double parcel আটকাতে)
+                  <div className="flex w-full gap-1">
+                    <input
+                      className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-gray-100 p-2.5"
+                      value={o.steadfastId}
+                      readOnly
+                      title="tap = copy (বদলাতে চাইলে ✏️ এডিট)"
+                      onClick={() => copyCid(o.steadfastId || "")}
+                      key={o.id + "-cid-locked"}
+                    />
+                    <button
+                      className="flex-none rounded-[10px] bg-gray-200 px-3 text-lg active:scale-95"
+                      title="CID copy করুন"
+                      onClick={() => copyCid(o.steadfastId || "")}
+                    >
+                      📋
+                    </button>
+                  </div>
                 ) : (
                   <input
                     className="w-full rounded-[10px] border-[1.5px] border-pink-200 bg-white p-2.5"
@@ -910,7 +1044,7 @@ export default function OrdersTab() {
                   💬 রিপ্লাই কপি
                 </Btn>
                 {!staff && (
-                  <Btn small color="red" onClick={() => del(o)}>
+                  <Btn small color="red" onClick={() => void del(o)}>
                     🗑️
                   </Btn>
                 )}

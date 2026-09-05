@@ -9,6 +9,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { getSupabase } from "@/lib/supabase";
 import type { ShopData } from "@/lib/types";
 import { todayBn, uid, codOf } from "@/lib/utils";
@@ -52,6 +53,8 @@ interface ShopCtx {
   ready: boolean;
   cloudMsg: string;
   mutate: (fn: (d: ShopData) => void) => void;
+  /** Durable mutate: local sathe sathe + cloud await — order create/delete/CID te use koro (reload-proof) */
+  mutateAndSync: (fn: (d: ShopData) => void) => Promise<void>;
   pushNow: () => Promise<void>;
   notify: (title: string, body: string) => void;
   unread: number;
@@ -161,6 +164,30 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
+  );
+
+  /** Reload-proof mutate — save/delete/CID update er por await koro, tahole reload dileo harabe na */
+  const mutateAndSync = useCallback(
+    async (fn: (d: ShopData) => void) => {
+      // flushSync: state ekhoni commit hoy, tai pushNow fresh data pay
+      flushSync(() => {
+        setDb((prev) => {
+          const next = structuredClone(prev);
+          fn(next);
+          next.notifs = (next.notifs || []).slice(0, 60);
+          persistLocal(next);
+          return next;
+        });
+      });
+      if (timer.current) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
+      pendingRef.current = false;
+      setCloudMsg("⏳ sync হচ্ছে...");
+      await pushNow();
+    },
+    [pushNow]
   );
 
   const notify = useCallback(
@@ -395,8 +422,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   }, [authed, shopId]);
 
   const value = useMemo(
-    () => ({ db, ready, cloudMsg, mutate, pushNow, notify, unread, markRead }),
-    [db, ready, cloudMsg, mutate, pushNow, notify, unread, markRead]
+    () => ({ db, ready, cloudMsg, mutate, mutateAndSync, pushNow, notify, unread, markRead }),
+    [db, ready, cloudMsg, mutate, mutateAndSync, pushNow, notify, unread, markRead]
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

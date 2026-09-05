@@ -144,6 +144,42 @@ export async function returnParcel(
   return null;
 }
 
+/** Courier fraud lookup — server proxy diye (api/fraud-check.js). Fail hole null (sudhu local history dekhabe). */
+export interface FraudReport {
+  total: number;
+  delivered: number;
+  cancelled: number;
+  rate: number;
+}
+export async function fraudCheck(phone: string): Promise<FraudReport | null> {
+  try {
+    const r = await fetch("/api/fraud-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone }),
+      cache: "no-store",
+    });
+    const j = (await r.json().catch(() => null)) as {
+      ok?: boolean;
+      total?: number;
+      delivered?: number;
+      cancelled?: number;
+      rate?: number;
+    } | null;
+    if (r.ok && j && j.ok) {
+      return {
+        total: +j.total! || 0,
+        delivered: +j.delivered! || 0,
+        cancelled: +j.cancelled! || 0,
+        rate: +j.rate! || 0,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** Bulk parcel create — returns matched results */
 export async function bulkParcels(
   orders: Order[]
