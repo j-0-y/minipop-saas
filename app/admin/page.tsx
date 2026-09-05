@@ -33,7 +33,7 @@ function timeBn(ts?: number) {
 }
 
 function Panel() {
-  const { ready, authed, role } = useAuth();
+  const { ready, authed, role, logout } = useAuth();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("dash");
   const [users, setUsers] = useState<Profile[]>([]);
@@ -50,6 +50,9 @@ function Panel() {
   // create shop
   const [code, setCode] = useState("");
   const [ownerEm, setOwnerEm] = useState("");
+  // edit shop (malik bodlano)
+  const [shopEdit, setShopEdit] = useState<string | null>(null);
+  const [shopOwnerEm, setShopOwnerEm] = useState("");
   // edit user
   const [editId, setEditId] = useState<string | null>(null);
   const [editRole, setEditRole] = useState("staff");
@@ -180,7 +183,25 @@ function Panel() {
     if (!confirm("সত্যি সত্যি বাদ? (শেষ সুযোগ)")) return;
     try {
       await adminApi.deleteShop(id);
+      if (shopEdit === id) setShopEdit(null);
       load();
+    } catch (e) {
+      alert("❌ " + (e instanceof Error ? e.message : "hoyni"));
+    }
+  };
+
+  const saveShopEdit = async (id: string) => {
+    if (
+      !confirm(
+        `${id} এর মালিক বদলে ${shopOwnerEm.trim() || "(খালি)"} করবেন?\n(আগের মালিক স্টাফ হয়ে যাবে)`
+      )
+    )
+      return;
+    try {
+      await adminApi.updateShop({ id, owner_email: shopOwnerEm.trim() || null });
+      setShopEdit(null);
+      load();
+      alert("✅ মালিক বদলে গেছে!");
     } catch (e) {
       alert("❌ " + (e instanceof Error ? e.message : "hoyni"));
     }
@@ -189,8 +210,18 @@ function Panel() {
   return (
     <main className="mx-auto max-w-xl px-4 pb-16 pt-6">
       <header className="rounded-2xl bg-black p-5 text-white shadow">
-        <h1 className="text-xl font-extrabold">🛡️ সিস্টেম অ্যাডমিন</h1>
-        <p className="mt-1 text-sm opacity-80">দোকান + ইউজার ম্যানেজমেন্ট (শুধু আপনার জন্য)</p>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h1 className="text-xl font-extrabold">🛡️ সিস্টেম অ্যাডমিন</h1>
+            <p className="mt-1 text-sm opacity-80">দোকান + ইউজার ম্যানেজমেন্ট (শুধু আপনার জন্য)</p>
+          </div>
+          <button
+            onClick={() => logout()}
+            className="flex-none rounded-full bg-white/20 px-3 py-1.5 text-[13px] font-bold active:scale-95"
+          >
+            Logout
+          </button>
+        </div>
       </header>
 
       <nav className="mt-3 flex gap-1.5">
@@ -251,12 +282,38 @@ function Panel() {
                   মালিক: {s.owner_id ? emails[s.owner_id] || "?" : "(খালি)"} • টিম: {stats.teamOf(s.id)} জন • সিংক: {timeBn(s.updated_at)}
                 </small>
                 <br />
-                <button className="text-xs font-bold text-blue-700" onClick={() => { setTab("users"); setQ(s.id); }}>
-                  👥 টিম দেখুন
-                </button>{" "}
-                <button className="text-xs font-bold text-red-700" onClick={() => removeShop(s.id)}>
-                  বাদ দিন
-                </button>
+                {shopEdit === s.id ? (
+                  <div className="mt-1.5 flex gap-2">
+                    <input
+                      className={inputCls}
+                      type="email"
+                      placeholder="নতুন মালিকের email (খালি = মালিক ছাড়া)"
+                      value={shopOwnerEm}
+                      onChange={(e) => setShopOwnerEm(e.target.value)}
+                    />
+                    <Btn small color="blue" onClick={() => saveShopEdit(s.id)}>
+                      💾
+                    </Btn>
+                    <Btn small color="gray" onClick={() => setShopEdit(null)}>
+                      ✕
+                    </Btn>
+                  </div>
+                ) : (
+                  <>
+                    <button className="text-xs font-bold text-blue-700" onClick={() => { setTab("users"); setQ(s.id); }}>
+                      👥 টিম দেখুন
+                    </button>{" "}
+                    <button
+                      className="text-xs font-bold text-blue-700"
+                      onClick={() => { setShopEdit(s.id); setShopOwnerEm(s.owner_id ? emails[s.owner_id] || "" : ""); }}
+                    >
+                      এডিট
+                    </button>{" "}
+                    <button className="text-xs font-bold text-red-700" onClick={() => removeShop(s.id)}>
+                      বাদ দিন
+                    </button>
+                  </>
+                )}
               </div>
             ))}
             {filteredShops.length === 0 && <Empty text="কিছু পাওয়া যায়নি" />}
