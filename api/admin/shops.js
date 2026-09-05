@@ -50,6 +50,45 @@ export default async function handler(req, res) {
     return res.status(200).json({ ok: true, id: code });
   }
 
+  // Edit: malik bodlano (code rename hoy na — sob jaygay code diye link)
+  if (req.method === 'PUT') {
+    if (me.role !== 'admin') return res.status(403).json({ error: 'Sudhu admin bodlate pare' });
+    const { id, owner_email } = req.body || {};
+    const code = ((id || '').trim().toLowerCase() || '').slice(0, 40);
+    if (!code) return res.status(400).json({ error: 'shop code lagbe' });
+    const cur = await fetch(`${base}/rest/v1/shops?id=eq.${encodeURIComponent(code)}&select=id,owner_id`, { headers: H });
+    const curj = await cur.json().catch(() => []);
+    if (!curj || !curj.length) return res.status(404).json({ error: 'Dokan nai' });
+    const prevOwner = curj[0].owner_id || null;
+    let owner_id = null;
+    const em = (owner_email || '').trim();
+    if (em) {
+      const u = await fetch(`${base}/rest/v1/profiles?email=eq.${encodeURIComponent(em)}&select=id`, { headers: H });
+      const uj = await u.json().catch(() => []);
+      if (!uj || !uj[0]) return res.status(400).json({ error: 'Oi email e user nai — age user banan' });
+      owner_id = uj[0].id;
+      await fetch(`${base}/rest/v1/profiles?id=eq.${owner_id}`, {
+        method: 'PATCH',
+        headers: H,
+        body: JSON.stringify({ shop_id: code, role: 'owner' }),
+      });
+      // ager malik thakle staff kore dao (2 malik jhamela hobe na)
+      if (prevOwner && prevOwner !== owner_id) {
+        await fetch(`${base}/rest/v1/profiles?id=eq.${prevOwner}`, {
+          method: 'PATCH',
+          headers: H,
+          body: JSON.stringify({ role: 'staff' }),
+        });
+      }
+    }
+    await fetch(`${base}/rest/v1/shops?id=eq.${encodeURIComponent(code)}`, {
+      method: 'PATCH',
+      headers: H,
+      body: JSON.stringify({ owner_id }),
+    });
+    return res.status(200).json({ ok: true, id: code });
+  }
+
   if (req.method === 'DELETE') {
     if (me.role !== 'admin') return res.status(403).json({ error: 'Sudhu admin dokan bad dite pare' });
     const code = ((req.query && req.query.shop) || '').trim().toLowerCase();
