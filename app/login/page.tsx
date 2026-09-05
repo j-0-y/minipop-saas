@@ -8,12 +8,14 @@ import Login from "@/components/Login";
 import { Spinner } from "@/components/ui";
 
 function Gate() {
-  const { ready, authed } = useAuth();
+  const { ready, authed, role, shopId } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (ready && authed) router.replace("/app");
-  }, [ready, authed, router]);
+    if (!ready || !authed) return;
+    // dokan-chara admin soja /admin e jabe, baki sobai /app e
+    router.replace(role === "admin" && !shopId ? "/admin" : "/app");
+  }, [ready, authed, role, shopId, router]);
 
   if (!ready) return <Spinner />;
   if (authed) return <Spinner text="ঢুকছি..." />;
