@@ -40,6 +40,8 @@ function Panel() {
   const [shops, setShops] = useState<ShopRow[]>([]);
   const [emails, setEmails] = useState<Record<string, string>>({});
   const [msg, setMsg] = useState("");
+  const [userErr, setUserErr] = useState("");
+  const [shopErr, setShopErr] = useState("");
   const [q, setQ] = useState("");
   const [roleF, setRoleF] = useState("");
   // create user
@@ -63,19 +65,29 @@ function Panel() {
   }, [ready, authed, router]);
 
   const load = useCallback(async () => {
-    try {
-      setMsg("⏳ আনছি...");
-      const [u, s] = await Promise.all([
-        adminApi.users(),
-        adminApi.shops() as Promise<{ shops: ShopRow[]; emails: Record<string, string> }>,
-      ]);
-      setUsers((u as Profile[]) || []);
-      setShops(s.shops || []);
-      setEmails(s.emails || {});
-      setMsg("");
-    } catch (e) {
-      setMsg("❌ " + (e instanceof Error ? e.message : "লোড হয়নি"));
+    // ekta fail holeo arekta dekhabe (Promise.allSettled) + alada karon
+    setMsg("⏳ আনছি...");
+    setUserErr("");
+    setShopErr("");
+    const [u, s] = await Promise.allSettled([
+      adminApi.users(),
+      adminApi.shops() as Promise<{ shops: ShopRow[]; emails: Record<string, string> }>,
+    ]);
+    if (u.status === "fulfilled") {
+      setUsers((u.value as Profile[]) || []);
+    } else {
+      setUsers([]);
+      setUserErr(String((u.reason as Error)?.message || u.reason || "লোড হয়নি"));
     }
+    if (s.status === "fulfilled") {
+      setShops(s.value.shops || []);
+      setEmails(s.value.emails || {});
+    } else {
+      setShops([]);
+      setEmails({});
+      setShopErr(String((s.reason as Error)?.message || s.reason || "লোড হয়নি"));
+    }
+    setMsg("");
   }, []);
 
   useEffect(() => {
@@ -265,6 +277,7 @@ function Panel() {
       {tab === "shops" && (
         <Card className="mt-3">
           <h3 className="font-bold">🏪 দোকান ({filteredShops.length}/{shops.length})</h3>
+          {shopErr ? <p className="py-1 text-sm text-red-600">❌ দোকান: {shopErr}</p> : null}
           <input className={inputCls} placeholder="🔎 খুঁজুন: কোড / মালিক email..." value={q} onChange={(e) => setQ(e.target.value)} />
           <div className="flex gap-2">
             <input className={inputCls} placeholder="নতুন দোকান কোড (english)" value={code} onChange={(e) => setCode(e.target.value)} />
@@ -324,6 +337,7 @@ function Panel() {
       {tab === "users" && (
         <Card className="mt-3">
           <h3 className="font-bold">👥 ইউজার ({filteredUsers.length}/{users.length})</h3>
+          {userErr ? <p className="py-1 text-sm text-red-600">❌ ইউজার: {userErr}</p> : null}
           <div className="flex gap-2">
             <input className={inputCls} placeholder="🔎 Email / দোকান কোড..." value={q} onChange={(e) => setQ(e.target.value)} />
             <select className={inputCls} value={roleF} onChange={(e) => setRoleF(e.target.value)}>
