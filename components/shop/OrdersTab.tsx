@@ -736,18 +736,23 @@ export default function OrdersTab() {
           <Spinner text="☁️ Cloud থেকে order আসছে... (Incognito হলে আগে login করুন — same shop)" />
         ) : (
           <>
-            {!syncing && cloudMsg.startsWith("❌") && db.orders.length === 0 ? (
+            {!syncing && cloudMsg.startsWith("❌") ? (
               <Card className="mb-3 border-2 border-red-200">
                 <div className="text-sm">
-                  <b>⚠️ Cloud sync হয়নি</b>
+                  <b>⚠️ Cloud sync হয়নি — reload দিলে notun/mucha change ফিরে আসতে পারে</b>
                   <br />
                   {cloudMsg}
                   <br />
                   <small className="text-gray-500">
-                    Incognito / নতুন browser হলে আগে login করুন (same email + same দোকান)। ভুল shop / net off থাকলেও খালি দেখাবে।
+                    Reload/close er age Setup → 🔄 এখনই Sync চাপুন + “synced ✅” dekhe nin. Incognito / নতুন browser হলে same email + same দোকানে login করুন।
                   </small>
                 </div>
               </Card>
+            ) : null}
+            {cloudMsg.includes("saving") ? (
+              <p className="pb-1 text-center text-xs text-gray-400">
+                ⏳ saving... — synced ✅ না দেখে reload/close করবেন না
+              </p>
             ) : null}
             {list.length === 0 && !syncing && <Empty text="কোনো অর্ডার নেই। Facebook মেসেজ পেলেই যোগ করুন।" />}
             {list.map((o) => {

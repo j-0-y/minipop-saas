@@ -71,6 +71,8 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const [unread, setUnread] = useState(0);
   const lastPush = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // push na howa porjonto reload/tab-close hole data harabe — tai pending flag + flush
+  const pendingRef = useRef(false);
   const dbRef = useRef(db);
   dbRef.current = db;
 
@@ -85,6 +87,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   const pushNow = useCallback(async () => {
     const sb = getSupabase();
     if (!sb || !shopId) return;
+    if (timer.current) {
+      clearTimeout(timer.current);
+      timer.current = null;
+    }
+    pendingRef.current = false;
     try {
       lastPush.current = Date.now();
       const d = dbRef.current;
@@ -113,9 +120,33 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
   }, [shopId, role, userId]);
 
   const schedulePush = () => {
+    pendingRef.current = true;
+    setCloudMsg("⏳ saving... ☁️");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => pushNow(), 900);
   };
+
+  // reload/tab-close er age pending push flush — nahole notun order/muছে ফেলা cloud e na uthei hariye jabe
+  useEffect(() => {
+    const flush = () => {
+      if (pendingRef.current) {
+        if (timer.current) {
+          clearTimeout(timer.current);
+          timer.current = null;
+        }
+        void pushNow();
+      }
+    };
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVis);
+    };
+  }, [pushNow]);
 
   const mutate = useCallback(
     (fn: (d: ShopData) => void) => {
@@ -264,9 +295,45 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const hasCloud = !!(r.data?.data && (r.data.data as ShopData).products);
         if (hasCloud) {
           const nd = normalize(r.data.data as ShopData);
-          setDb(nd);
-          persistLocal(nd);
-          lastPush.current = r.data.updated_at || 0;
+          // PERMANENT FIX (reload-e notun order harano): cloud aste aste user ja banalo/muchlo
+          // ta jeno overwrite e na hare — boot-er por local-only change gula merge koro.
+          const cur = dbRef.current;
+          const snapOrderIds = new Set(snapLocal.orders.map((o) => o.id));
+          const curOrderIds = new Set(cur.orders.map((o) => o.id));
+          const addedOrders = cur.orders.filter((o) => !snapOrderIds.has(o.id));
+          const deletedOrderIds = new Set(
+            snapLocal.orders.map((o) => o.id).filter((id) => !curOrderIds.has(id))
+          );
+          const snapProdIds = new Set(snapLocal.products.map((p) => p.id));
+          const curProdIds = new Set(cur.products.map((p) => p.id));
+          const addedProds = cur.products.filter((p) => !snapProdIds.has(p.id));
+          const deletedProdIds = new Set(
+            snapLocal.products.map((p) => p.id).filter((id) => !curProdIds.has(id))
+          );
+          if (addedOrders.length || deletedOrderIds.size || addedProds.length || deletedProdIds.size) {
+            const cloudOrderIds = new Set(nd.orders.map((o) => o.id));
+            const cloudProdIds = new Set(nd.products.map((p) => p.id));
+            const merged: ShopData = {
+              ...nd,
+              orders: [
+                ...addedOrders.filter((o) => !cloudOrderIds.has(o.id)),
+                ...nd.orders.filter((o) => !deletedOrderIds.has(o.id)),
+              ],
+              products: [
+                ...addedProds.filter((p) => !cloudProdIds.has(p.id)),
+                ...nd.products.filter((p) => !deletedProdIds.has(p.id)),
+              ],
+            };
+            setDb(merged);
+            persistLocal(merged);
+            lastPush.current = r.data.updated_at || 0;
+            // merge kora state ta cloud eo tule dao, nahole porer reload-e abar harabe
+            setTimeout(() => pushNow(), 500);
+          } else {
+            setDb(nd);
+            persistLocal(nd);
+            lastPush.current = r.data.updated_at || 0;
+          }
         } else {
           const localHas = snapLocal.products.length || snapLocal.orders.length;
           if (localHas && role === "owner") {
@@ -286,6 +353,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             (p: any) => {
               const dd = p.new || {};
               if ((dd.updated_at || 0) <= lastPush.current) return;
+              // nijer unsynced change thakle cloud update diye overwrite koro na —
+              // nahole sobe-matra-banano order realtime ese muchে jeto
+              if (pendingRef.current) return;
               if (dd.data?.products) {
                 const nd = normalize(dd.data as ShopData);
                 setDb(nd);
