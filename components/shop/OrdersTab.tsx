@@ -154,9 +154,17 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
      1) Nijer dokaner history (instant, offline eo chole)
      2) Courier history (server proxy diye, fail hole sudhu 1 dekhabo) */
   const phoneOk = /^01\d{9}$/.test(phone.trim());
+  // purano order-e +8801... / space thakte pare — last 11 digit miliye dekho
+  const normPh = (p: string) => {
+    const d = (p || "").replace(/[^0-9]/g, "");
+    if (d.length > 11 && d.startsWith("880")) return "0" + d.slice(3);
+    if (d.length > 11) return d.slice(-11);
+    return d;
+  };
   const localFraud = useMemo(() => {
     if (!phoneOk) return null;
-    const prev = db.orders.filter((o) => o.phone === phone.trim() && (!editing || o.id !== editing.id));
+    const target = normPh(phone);
+    const prev = db.orders.filter((o) => normPh(o.phone) === target && (!editing || o.id !== editing.id));
     const totalP = prev.length;
     const delivered = prev.filter((o) => o.status === "Delivered").length;
     const bad = prev.filter((o) => o.status === "Cancelled" || o.status === "Returned").length;
@@ -185,6 +193,11 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
     const lb = localFraud?.bad || 0;
     if (lb >= 2) return "high";
     const cr = courierFraud?.report;
+    // merchant fraud report thakle HIGH
+    if ((cr?.reports?.length || 0) > 0) return "high";
+    // merchant rating-e fraud/bad/block thakle HIGH (report hisebe dekhabe)
+    if (cr?.couriers?.some((c) => /fraud|bad|block|risk/i.test(c.rating || "") && !/low/i.test(c.rating || "")))
+      return "high";
     if (cr && cr.total >= 3 && cr.rate < 40) return "high";
     if (lb === 1) return "mid";
     if (cr && cr.total >= 3 && cr.rate < 70) return "mid";
@@ -247,10 +260,17 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
     if (!editing && fraudRisk() === "high") {
       const lf = localFraud;
       const cr = courierFraud?.report;
+      const ratings = (cr?.couriers || [])
+        .filter((c) => (c.rating || "").trim() !== "")
+        .map((c) => `${c.name}: ${c.rating}`)
+        .join(" • ");
+      const repTitles = (cr?.reports || []).map((x) => x.title).join(" • ");
       if (
         !confirm(
           `⚠️ FRAUD RISK HIGH!\n\n🏠 নিজের দোকানে: ${lf?.total || 0}টা order — ❌ ${lf?.bad || 0} ক্যানসেল/রিটার্ন` +
             (cr ? `\n🚚 Courier history: ${cr.total}টা — ✅ ${cr.delivered} • ❌ ${cr.cancelled} (${cr.rate}%)` : "") +
+            (ratings ? `\n📝 Merchant report: ${ratings}` : "") +
+            (repTitles ? `\n🚨 Fraud report: ${repTitles}` : "") +
             `\n\nAdvance ছাড়া পাঠাবেন না! তাও সেভ করবেন?`
         )
       )
@@ -282,6 +302,20 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         }
         const z = zone;
         const nt = note.trim();
+        // Steadfast parcel-e ki ki bodlalo — CID thakle dashboard theke bodlate hobe (API te edit nei)
+        const changed: string[] = [];
+        if (name.trim() !== editing.customer) changed.push("নাম");
+        if (phone.trim() !== editing.phone) changed.push("ফোন");
+        if (addr.trim() !== editing.address) changed.push("ঠিকানা");
+        if (pay !== editing.payment) changed.push("পেমেন্ট");
+        if (note !== (editing.note || "")) changed.push("নোট");
+        if (codVal !== codOf(editing)) changed.push(`COD ৳${codOf(editing)}→৳${codVal}`);
+        if (z !== (editing.zone || "outside")) changed.push("জোন");
+        if (
+          JSON.stringify(items.map((t) => [t.productId, t.variantId, t.qty])) !==
+          JSON.stringify((editing.items || []).map((t) => [t.productId, t.variantId, t.qty]))
+        )
+          changed.push("আইটেম/মাল");
         await mutateAndSync((d) => {
           const o = d.orders.find((x) => x.id === editing.id);
           if (!o) return;
@@ -311,11 +345,24 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
           });
         });
         onClose();
-        alert(
-          stead.trim()
-            ? `✅ আপডেট হয়েছে!\n⚠️ Steadfast parcel (CID: ${stead.trim()}) dashboard থেকে বদলে নিন।`
-            : `✅ অর্ডার ${editing.id} আপডেট হয়েছে!`
-        );
+        const cidAfter = (editing.steadfastId || stead.trim()).trim();
+        if (cidAfter && changed.length) {
+          if (
+            confirm(
+              `✅ Local update হয়েছে!\n\n⚠️ Steadfast parcel (CID: ${cidAfter}) AUTO-বদলাবে NA — oder API te edit option nei.\nবদলালেন: ${changed.join(", ")}\n\nDashboard খুলবো? (okhane CID search → edit করুন)`
+            )
+          ) {
+            try {
+              window.open(`https://steadfast.com.bd/t/${editing.trackingCode || cidAfter}`, "_blank");
+            } catch {}
+          }
+        } else {
+          alert(
+            stead.trim()
+              ? `✅ আপডেট হয়েছে!\n⚠️ Steadfast parcel (CID: ${stead.trim()}) dashboard থেকে বদলে নিন।`
+              : `✅ অর্ডার ${editing.id} আপডেট হয়েছে!`
+          );
+        }
       } else {
         const id = "OD-" + Date.now().toString().slice(-6);
         const z = zone;
@@ -443,14 +490,16 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
                   🚚 Courier history:{" "}
                   {!courierFraud || courierFraud.loading ? (
                     "⏳ চেক হচ্ছে..."
-                  ) : courierFraud.report ? (
+                  ) : courierFraud.report && courierFraud.report.total > 0 ? (
                     <>
                       <b>{courierFraud.report.total}টা</b> — ✅ {courierFraud.report.delivered} • ❌{" "}
                       {courierFraud.report.cancelled} ({courierFraud.report.rate}%)
                     </>
+                  ) : courierFraud.report ? (
+                    "কোনো রেকর্ড নাই (নতুন হতে পারে)"
                   ) : (
                     <>
-                      পাওয়া যায়নি{" "}
+                      পাওয়া যায়নি{courierFraud.error ? `: ${courierFraud.error}` : ""}{" "}
                       <button
                         className="font-bold text-blue-700 underline"
                         onClick={() => setFraudRetry((n) => n + 1)}
@@ -460,6 +509,37 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
                     </>
                   )}
                 </div>
+                {(courierFraud.report?.couriers?.length || 0) > 0 && (
+                  <div className="mt-1 space-y-0.5 text-xs">
+                    {courierFraud.report!.couriers!.map((c, i) => {
+                      const bad = /fraud|bad|block|risk/i.test(c.rating || "") && !/low/i.test(c.rating || "");
+                      return (
+                        <div key={i} className={bad ? "font-bold text-red-700" : "text-gray-600"}>
+                          • {c.name}: {c.orders}টা (✅{c.delivered} ❌{c.cancelled}
+                          {c.rate ? ` ${c.rate}%` : ""}){c.rating ? ` — ${c.rating}` : ""}
+                          {bad ? " ⚠️" : ""}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {courierFraud.report?.source ? (
+                  <div className="mt-1 text-[11px] text-gray-400">
+                    via {courierFraud.report.source === "steadfast" ? "Steadfast dashboard" : courierFraud.report.source === "fraudbd" ? "courier record (paid)" : "free courier record"}
+                    {courierFraud.report.portalNote ? ` • portal: ${courierFraud.report.portalNote}` : ""}
+                  </div>
+                ) : null}
+                {(courierFraud.report?.reports?.length || 0) > 0 && (
+                  <div className="mt-1 rounded-lg border border-red-300 bg-white p-1.5 text-xs">
+                    <b className="text-red-700">📝 Merchant fraud report:</b>
+                    {courierFraud.report!.reports!.map((x, i) => (
+                      <div key={i} className="text-red-700">
+                        • <b>{x.title}</b>
+                        {x.detail ? <small className="text-gray-600"> — {x.detail}</small> : null}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="mt-1 text-sm font-extrabold">
                   {fraudRisk() === "high" ? (
                     <span className="text-red-700">🔴 HIGH RISK — Advance ছাড়া পাঠাবেন না!</span>
@@ -567,7 +647,11 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         <textarea
           className={inputCls}
           rows={1}
-          placeholder="নোট (লিখলেই Steadfast এ যাবে, খালি রাখলে যাবে না)"
+          placeholder={
+            editing
+              ? "নোট (Steadfast parcel dashboard থেকে বদলাতে হবে)"
+              : "নোট (লিখলেই Steadfast এ যাবে, খালি রাখলে যাবে না)"
+          }
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
@@ -661,14 +745,44 @@ export default function OrdersTab() {
         d.moves.unshift({ id: `${Date.now()}r`, date: new Date().toLocaleString("bn-BD"), text: `📥 রিটার্ন হাতে পেলেন ${id} (+${n} pcs)` });
         setTimeout(() => notify("📥 রিটার্ন হাতে পেয়েছেন", `${id}: +${n} pcs stock এ`), 0);
       } else {
-        if (!o.steadfastId) restoreInto(d, o.items);
+        // Cancelled theke asle stock already ferot eseche — abar restore korle DOUBLE hobe
+        if (!o.steadfastId && o.status !== "Cancelled" && o.status !== "Returned") restoreInto(d, o.items);
         o.status = "Returned";
       }
     });
   };
 
   const del = async (o: Order) => {
-    if (!confirm("ডিলিট করলে স্টক ফেরত আসবে। Sure?")) return;
+    const cid = (o.steadfastId || "").trim();
+    if (cid) {
+      // CID thakle Steadfast parcel AUTO-cancel hobe NA (oder API te cancel endpoint nei) — age samlao, tarpor local delete
+      if (
+        !confirm(
+          `🗑️ ${o.id} delete + stock ফেরত হবে।\n\n⚠️ Steadfast parcel (CID: ${cid}) AUTO-cancel হবে NA — oder API te delete/cancel option nei!\n\nOK = local delete চালিয়ে যান`
+        )
+      )
+        return;
+      if (
+        confirm(
+          `↩️ CID ${cid} এর return request ও পাঠাবেন?\n(rider নিয়ে গেলে / মাল ফেরত আনার জন্য — dashboard approve করলে complete হবে)`
+        )
+      ) {
+        const j = await returnParcel(cid, (o.note || "").trim() || "Customer return");
+        if (j) {
+          notify("↩️ Return request গেছে", `${o.id} • ${o.customer}`);
+          alert(`✅ Return request গেছে!\nDashboard → Return section e pending dekhabe।`);
+        } else {
+          alert(`❌ Return request যায়নি: ${steadLastError() || "error"}\n(Dashboard → Return section থেকে পাঠান)`);
+        }
+      }
+      if (confirm(`Steadfast dashboard খুলবো? (CID ${cid} cancel/track করার জন্য)`)) {
+        try {
+          window.open(`https://steadfast.com.bd/t/${o.trackingCode || cid}`, "_blank");
+        } catch {}
+      }
+    } else {
+      if (!confirm("ডিলিট করলে স্টক ফেরত আসবে। Sure?")) return;
+    }
     await mutateAndSync((d) => {
       const x = d.orders.find((y) => y.id === o.id);
       if (x && x.status !== "Cancelled" && x.status !== "Returned") {
@@ -677,6 +791,7 @@ export default function OrdersTab() {
       }
       d.orders = d.orders.filter((y) => y.id !== o.id);
     });
+    if (cid) alert(`✅ Local order ${o.id} delete + stock ফেরত।\n⚠️ Steadfast parcel dashboard থেকে সামলে নিন।`);
   };
 
   const setCod = (o: Order, v: string) => {
