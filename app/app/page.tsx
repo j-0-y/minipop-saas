@@ -149,12 +149,15 @@ function Shell() {
 }
 
 function Gate() {
-  const { ready, authed } = useAuth();
+  const { ready, authed, role, shopId } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (ready && !authed) router.replace("/login");
-  }, [ready, authed, router]);
+    if (!ready) return;
+    if (!authed) router.replace("/login");
+    // dokan-chara admin-er /app e kichu nai — soja /admin e pathao
+    else if (role === "admin" && !shopId) router.replace("/admin");
+  }, [ready, authed, role, shopId, router]);
 
   if (!ready || !authed) return <Spinner />;
   return <Shell />;
