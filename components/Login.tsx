@@ -13,7 +13,7 @@ export default function Login() {
   if (configMissing) {
     return (
       <p className="rounded-xl bg-yellow-50 p-4 text-center text-sm text-yellow-800">
-        Admin setup baki: Vercel e NEXT_PUBLIC_SUPABASE_URL / ANON_KEY bosate hobe.
+        ⚙️ সেটআপ বাকি আছে — দোকানের মালিককে বলুন।
       </p>
     );
   }
@@ -56,7 +56,7 @@ export default function Login() {
       </div>
       {loginError ? <p className="mt-2 text-sm text-red-600">{loginError}</p> : null}
       <p className="mt-2 text-[11px] text-gray-400">
-        Account নাই? মালিক/admin বানিয়ে দিবে — নিজে Signup করা যায় না।
+        অ্যাকাউন্ট নাই? দোকানের মালিককে বলুন — উনি আপনার লগইন বানিয়ে দেবেন।
       </p>
     </div>
   );

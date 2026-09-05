@@ -229,7 +229,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         }
         const z = zone;
         const nt = note.trim();
-        // Steadfast parcel-e ki ki bodlalo — CID thakle dashboard theke bodlate hobe (API te edit nei)
+          // Steadfast parcel-e ki ki bodlalo — CID thakle dashboard theke bodlate hobe
         const changed: string[] = [];
         if (name.trim() !== editing.customer) changed.push("নাম");
         if (phone.trim() !== editing.phone) changed.push("ফোন");
@@ -276,7 +276,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         if (cidAfter && changed.length) {
           if (
             confirm(
-              `✅ Local update হয়েছে!\n\n⚠️ Steadfast parcel (CID: ${cidAfter}) AUTO-বদলাবে NA — oder API te edit option nei.\nবদলালেন: ${changed.join(", ")}\n\nDashboard খুলবো? (okhane CID search → edit করুন)`
+              `✅ Local update হয়েছে!\n\n⚠️ Steadfast parcel (CID: ${cidAfter}) AUTO-বদলাবে NA — Steadfast-এ এডিট করা যায় না।\nবদলালেন: ${changed.join(", ")}\n\nDashboard খুলবো? (okhane CID search → edit করুন)`
             )
           ) {
             try {
@@ -350,7 +350,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             const why = steadLastError();
             notify("⚠️ Parcel যায়নি", `${id} — সবুজ বাটনে পাঠান`);
             alert(
-              `✅ অর্ডার ${id} সেভ!\n⚠️ Parcel auto যায়নি — সবুজ বাটনে পাঠান।\n\nকারণ: ${why || "key/balance/phone চেক করুন"}\n👉 সেটআপ → Steadfast API Setup / 💰 ব্যালেন্স চাপুন।`
+              `✅ অর্ডার ${id} সেভ!\n⚠️ Parcel auto যায়নি — সবুজ বাটনে পাঠান।\n\nকারণ: ${why || "Steadfast key/balance/phone চেক করুন"}\n👉 সেটআপ → Steadfast সংযোগ / 💰 ব্যালেন্স চাপুন।`
             );
           }
         } else {
@@ -956,7 +956,7 @@ export default function OrdersTab() {
                   🔄 Live Track
                 </Btn>
                 <Btn small color="green" onClick={() => sendOne(o)}>
-                  📦 API দিয়ে পাঠান
+                  📦 Steadfast এ পাঠান
                 </Btn>
               </div>
               {o.steadfastId ? (

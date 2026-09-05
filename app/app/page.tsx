@@ -133,7 +133,7 @@ function Shell() {
             </div>
             <div className="text-sm text-gray-500">
               ভূমিকা:{" "}
-              <b>{role === "owner" ? "মালিক" : role === "admin" ? "System Admin" : "স্টাফ"}</b> •
+              <b>{role === "owner" ? "মালিক" : role === "admin" ? "🔧 সাপোর্ট" : "স্টাফ"}</b> •
               দোকান: <b>{shopId || "-"}</b>
             </div>
           </Card>

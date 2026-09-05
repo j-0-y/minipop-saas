@@ -161,7 +161,7 @@ export default function ReportsTab() {
           <div className="text-xs text-gray-500">নিট প্রফিট (৳) = বিক্রি − কেনা − ডেলিভারি − এড</div>
         </div>
         <small className="text-gray-400">
-          ডেলিভারি চার্জ: ৳{chg} (webhook actual ele oitai) • Cancel/Return বাদ
+          ডেলিভারি চার্জ: ৳{chg} (Steadfast থেকে আসলে ওইটাই) • Cancel/Return বাদ
         </small>
         {list.length === 0 && adSum > 0 && (
           <div className="mt-2 rounded-xl bg-yellow-50 p-2 text-xs text-yellow-800">

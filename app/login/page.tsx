@@ -22,7 +22,7 @@ function Gate() {
     <main className="mx-auto max-w-xl px-4 pb-16 pt-10">
       <Login />
       <p className="mt-4 text-center text-xs text-gray-400">
-        Account nai? System admin ke inform korun — apnake account khule dewa hobe.
+        অ্যাকাউন্ট নাই? দোকানের মালিককে বলুন — উনি খুলে দেবেন।
       </p>
     </main>
   );

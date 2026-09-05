@@ -79,7 +79,7 @@ function TeamCard() {
       load();
       alert("✅ Staff account তৈরি!");
     } catch (e) {
-      alert("❌ " + (e instanceof Error ? e.message : "hoyni") + " (Vercel deploy লাগবে)");
+      alert("❌ " + (e instanceof Error ? e.message : "hoyni") + " (পরে আবার চেষ্টা করুন)");
     }
   };
 
@@ -251,7 +251,7 @@ export default function SetupTab() {
         <p className="text-[13px]">
           Login: <b>{userEmail || "-"}</b>
           <br />
-          ভূমিকা: <b>{role === "owner" ? "👑 মালিক" : role === "admin" ? "🛡️ Admin" : "🧑‍💼 স্টাফ"}</b>
+          ভূমিকা: <b>{role === "owner" ? "👑 মালিক" : role === "admin" ? "🔧 সাপোর্ট" : "🧑‍💼 স্টাফ"}</b>
         </p>
         <Btn small color="red" onClick={() => logout()}>
           Logout
@@ -261,7 +261,8 @@ export default function SetupTab() {
       <TeamCard />
 
       <Card className="mt-3 border-2 border-blue-200">
-        <h3 className="font-bold">🚚 Steadfast API Setup</h3>
+        <h3 className="font-bold">🚚 Steadfast সংযোগ</h3>
+        <p className="text-xs text-gray-500">Steadfast অ্যাপের সেটিংস থেকে Api-Key + Secret-Key কপি করে বসান।</p>
         <input className={inputCls} placeholder="Api-Key" value={creds.key} onChange={(e) => setCreds({ ...creds, key: e.target.value })} />
         <input
           className={inputCls}
@@ -328,9 +329,9 @@ export default function SetupTab() {
       </Card>
 
       <Card className="mt-3">
-        <h3 className="font-bold">🤖 Chatbot</h3>
+        <h3 className="font-bold">🤖 চ্যাটবট</h3>
         <Btn small color="blue" onClick={botJSON}>
-          🤖 Bot Stock JSON
+          🤖 চ্যাটবট ফাইল নিন
         </Btn>
       </Card>
 
@@ -383,7 +384,7 @@ export default function SetupTab() {
         <h3 className="font-bold">💬 Messenger Quick Reply</h3>
         <p className="text-xs text-gray-500">Ekhon Orders tab er upore ache — okhane use korun.</p>
         <p className="mt-1 text-xs text-gray-500">
-          Mal 30+/day gele webhook auto-sync (Vercel env + Steadfast callback) on rakhun.
+          প্রতিদিন অনেক পার্সেল গেলে Steadfast থেকে auto-update আসবে।
         </p>
       </Card>
     </div>

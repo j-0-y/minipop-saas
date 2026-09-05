@@ -20,7 +20,7 @@ const FEATURES = [
 ];
 
 const STEPS = [
-  { n: "১", t: "Account nin", d: "System admin apnar login baniye dibe." },
+  { n: "১", t: "অ্যাকাউন্ট নিন", d: "দোকানের মালিক আপনার লগইন বানিয়ে দেবেন।" },
   { n: "২", t: "Login korun", d: "Phone/laptop — jekhan theke khusi." },
   { n: "৩", t: "Business chalান", d: "Stock, order, courier, profit — ek jaygay." },
 ];
@@ -57,7 +57,7 @@ export default function Landing() {
           🚀 App e Login korun
         </Link>
         <p className="mt-2 text-center text-xs opacity-90">
-          Account nai? System admin ke inform korun — apnake account khule dewa hobe.
+          অ্যাকাউন্ট নাই? দোকানের মালিককে বলুন — উনি খুলে দেবেন।
         </p>
       </section>
 
@@ -107,7 +107,7 @@ export default function Landing() {
       </section>
 
       <footer className="px-4 pt-6 text-center text-xs text-gray-400">
-        © MiniPop SaaS • Account lagle system admin ke inform korun
+        © MiniPop • অ্যাকাউন্ট লাগলে দোকানের মালিককে বলুন
       </footer>
     </main>
   );

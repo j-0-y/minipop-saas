@@ -78,7 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const sb = getSupabase();
       if (!sb) {
-        setLoginError("Admin setup baki (env bosate hobe)");
+        setLoginError("⚙️ সেটআপ বাকি — দোকানের মালিককে বলুন");
         return false;
       }
       try {
@@ -94,12 +94,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const chk = await sb.from("profiles").select("role,shop_id").eq("id", user.id).maybeSingle();
       if (chk.error || !chk.data) {
         await sb.auth.signOut();
-        setLoginError("❌ Account পাওয়া যায়নি — admin/malik ke bolun account banate");
+        setLoginError("❌ অ্যাকাউন্ট পাওয়া যায়নি — দোকানের মালিককে বলুন");
         return false;
       }
       if (!chk.data.shop_id) {
         await sb.auth.signOut();
-        setLoginError("❌ Shop link নাই — admin ke bolun");
+        setLoginError("❌ দোকান লিংক নাই — দোকানের মালিককে বলুন");
         return false;
       }
       const myRole = (chk.data.role as Role) || "staff";
@@ -129,7 +129,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {}
       return true;
     } catch (e: unknown) {
-      setLoginError("❌ " + (e instanceof Error ? e.message : "login hoyni") + " (account admin/malik banabe)");
+      setLoginError("❌ " + (e instanceof Error ? e.message : "login hoyni") + " (অ্যাকাউন্ট দোকানের মালিক বানিয়ে দেবেন)");
       return false;
     }
   };
