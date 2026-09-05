@@ -507,14 +507,15 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
 /* ---------------- Orders tab ---------------- */
 export default function OrdersTab() {
   const { db, mutate, mutateAndSync, notify, ready, cloudMsg, pushNow } = useShop();
-  const { role } = useAuth();
+  const { role, shopId } = useAuth();
   const staff = role === "staff";
   const [q, setQ] = useState("");
   const [f, setF] = useState<string>("");
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
 
-  const syncing = !ready || cloudMsg.includes("⏳") || cloudMsg.includes("সংযোগ নেই");
+  // dokan-chara admin-er jonno "সংযোগ নেই" spinner dhoro na
+  const syncing = !ready || cloudMsg.includes("⏳") || (cloudMsg.includes("সংযোগ নেই") && !!shopId);
 
   const list = (db.orders || []).filter((o) => {
     if (!o) return false;
