@@ -585,35 +585,14 @@ export default function OrdersTab() {
 
   const del = async (o: Order) => {
     const cid = (o.steadfastId || "").trim();
-    if (cid) {
-      // CID thakle Steadfast parcel AUTO-cancel hobe NA (oder API te cancel endpoint nei) — age samlao, tarpor local delete
-      if (
-        !confirm(
-          `🗑️ ${o.id} delete + stock ফেরত হবে।\n\n⚠️ Steadfast parcel (CID: ${cid}) AUTO-cancel হবে NA — oder API te delete/cancel option nei!\n\nOK = local delete চালিয়ে যান`
-        )
+    if (
+      !confirm(
+        cid
+          ? `🗑️ ${o.id} delete + stock ফেরত হবে।\n\n⚠️ Steadfast parcel (CID: ${cid}) auto-delete hobe NA — okhan thekeo delete/cancel korte hobe!`
+          : "ডিলিট করলে স্টক ফেরত আসবে। Sure?"
       )
-        return;
-      if (
-        confirm(
-          `↩️ CID ${cid} এর return request ও পাঠাবেন?\n(rider নিয়ে গেলে / মাল ফেরত আনার জন্য — dashboard approve করলে complete হবে)`
-        )
-      ) {
-        const j = await returnParcel(cid, (o.note || "").trim() || "Customer return");
-        if (j) {
-          notify("↩️ Return request গেছে", `${o.id} • ${o.customer}`);
-          alert(`✅ Return request গেছে!\nDashboard → Return section e pending dekhabe।`);
-        } else {
-          alert(`❌ Return request যায়নি: ${steadLastError() || "error"}\n(Dashboard → Return section থেকে পাঠান)`);
-        }
-      }
-      if (confirm(`Steadfast dashboard খুলবো? (CID ${cid} cancel/track করার জন্য)`)) {
-        try {
-          window.open(`https://steadfast.com.bd/t/${o.trackingCode || cid}`, "_blank");
-        } catch {}
-      }
-    } else {
-      if (!confirm("ডিলিট করলে স্টক ফেরত আসবে। Sure?")) return;
-    }
+    )
+      return;
     await mutateAndSync((d) => {
       const x = d.orders.find((y) => y.id === o.id);
       if (x && x.status !== "Cancelled" && x.status !== "Returned") {
@@ -622,7 +601,6 @@ export default function OrdersTab() {
       }
       d.orders = d.orders.filter((y) => y.id !== o.id);
     });
-    if (cid) alert(`✅ Local order ${o.id} delete + stock ফেরত।\n⚠️ Steadfast parcel dashboard থেকে সামলে নিন।`);
   };
 
   const setCod = (o: Order, v: string) => {
