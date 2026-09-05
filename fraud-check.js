@@ -1,6 +1,7 @@
-// Vercel Serverless: Courier fraud lookup proxy (extra env lage na).
+// Vercel Serverless: Courier fraud lookup proxy (extra env lage na —
+// FRAUDBD_API_KEY thakle aro valo data ase, na thakleo free lookup chole).
 // Client: POST /api/fraud-check {phone:"01XXXXXXXXX"}
-//   -> 200 {ok:true, total, delivered, cancelled, rate}
+//   -> 200 {ok:true, source, total, delivered, cancelled, rate, couriers:[{name,orders,delivered,cancelled,rate,rating}]}
 //   -> 502 {ok:false, error} (client tokhon sudhu nijer dokaner history dekhabe)
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -12,49 +13,126 @@ export default async function handler(req, res) {
   const phone = String(((req.body || {}).phone || '')).replace(/[^0-9]/g, '');
   if (!/^01\d{9}$/.test(phone)) return res.status(400).json({ ok: false, error: 'bad phone' });
 
+  const num = (v) => {
+    const n = parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10);
+    return isNaN(n) ? 0 : n;
+  };
+  const rateOf = (raw, delivered, total) => {
+    const m = String(raw ?? '').match(/[\d.]+/);
+    if (m) return Math.round(parseFloat(m[0]) * 10) / 10;
+    return total > 0 ? Math.round((delivered / total) * 1000) / 10 : 0;
+  };
+
+  // 0) fraudbd (Vercel env FRAUDBD_API_KEY thakle — real multi-courier + merchant rating)
   try {
+    const fbKey = process.env.FRAUDBD_API_KEY;
+    if (fbKey) {
+      const fr = await fetch('https://fraudbd.com/api/check-courier-info', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', api_key: fbKey },
+        body: JSON.stringify({ phone_number: phone }),
+      });
+      const fj = await fr.json().catch(() => ({}));
+      const data = (fj && (fj.data || {})) || {};
+      const sums = data.Summaries || data.summaries || {};
+      const couriers = [];
+      let t = 0, d = 0, c = 0;
+      for (const k of Object.keys(sums)) {
+        const s = sums[k] || {};
+        const o = {
+          name: k,
+          orders: num(s.total),
+          delivered: num(s.success ?? s.delivered),
+          cancelled: num(s.cancel ?? s.cancelled),
+          rate: 0,
+          rating: String(s.customer_rating || s.risk_level || s.message || ''),
+        };
+        o.rate = rateOf(s.success_rate ?? s.successRate, o.delivered, o.orders);
+        if (o.orders || o.rating) {
+          couriers.push(o);
+          t += o.orders;
+          d += o.delivered;
+          c += o.cancelled;
+        }
+      }
+      if (!couriers.length) {
+        const ts = data.totalSummary || {};
+        t = num(ts.total);
+        d = num(ts.success);
+        c = num(ts.cancel);
+      }
+      if (couriers.length || t) {
+        return res.status(200).json({ ok: true, source: 'fraudbd', total: t, delivered: d, cancelled: c, rate: rateOf('', d, t), couriers });
+      }
+    }
+  } catch {}
+
+  // 1) Free lookup (key lage na)
+  const UA = { 'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0 MiniPop-SaaS', Accept: 'application/json' };
+  async function lookup(body) {
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort(), 9000);
-    const r = await fetch('https://elitemart.com.bd/fraud-check/lookup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone }),
-      signal: ctrl.signal,
-    });
-    clearTimeout(to);
-    const j = await r.json().catch(() => ({}));
-    // Response shape kokhon kokhon bodlay — sob variant theke number ber koro
+    try {
+      const r = await fetch('https://elitemart.com.bd/fraud-check/lookup', {
+        method: 'POST',
+        headers: UA,
+        body: JSON.stringify(body),
+        signal: ctrl.signal,
+      });
+      const j = await r.json().catch(() => ({}));
+      return { http: r.status, j };
+    } finally {
+      clearTimeout(to);
+    }
+  }
+
+  try {
+    let { http, j } = await lookup({ phone });
+    const succeeded = (x) => x && (x.success === true || x.status === 200 || x.ok === true);
+    if (!succeeded(j)) {
+      const r2 = await lookup({ phone_number: phone });
+      if (succeeded(r2.j)) {
+        http = r2.http;
+        j = r2.j;
+      }
+    }
+    if (!succeeded(j)) {
+      const msg = String((j && (j.message || j.error)) || '').slice(0, 120) || ('upstream ' + http);
+      return res.status(502).json({ ok: false, error: 'courier server: ' + msg });
+    }
     const d = (j && (j.data || j.result || {})) || {};
-    const num = (v) => {
-      const n = parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10);
-      return isNaN(n) ? 0 : n;
-    };
-    // Variant A (elitemart flat): total_orders / total_delivered / total_cancelled / delivery_rate
     let total = num(d.total_orders ?? d.total ?? d.totalOrders);
     let delivered = num(d.total_delivered ?? d.delivered ?? d.success ?? d.total_success);
     let cancelled = num(d.total_cancelled ?? d.cancelled ?? d.cancel ?? d.total_cancel);
-    // Variant B (summary style): data.totalSummary {total, success, cancel}
     const ts = d.totalSummary || d.summary || {};
     if (!total && (ts.total || ts.success || ts.cancel)) {
       total = num(ts.total);
       delivered = num(ts.success ?? ts.delivered);
       cancelled = num(ts.cancel ?? ts.cancelled);
     }
-    // Variant C: couriers[] array jog kore (orders/delivered/cancelled ba success/cancel key)
-    const couriers = d.couriers || d.courier || d.details || [];
-    if (!total && Array.isArray(couriers) && couriers.length) {
-      for (const c of couriers) {
-        total += num(c.orders ?? c.total);
-        delivered += num(c.delivered ?? c.success);
-        cancelled += num(c.cancelled ?? c.cancel);
+    const couriers = [];
+    const list = d.couriers || d.courier || d.details || [];
+    if (Array.isArray(list) && list.length) {
+      for (const cc of list) {
+        const o = {
+          name: String(cc.courier_name || cc.name || 'Courier'),
+          orders: num(cc.orders ?? cc.total),
+          delivered: num(cc.delivered ?? cc.success),
+          cancelled: num(cc.cancelled ?? cc.cancel),
+          rate: 0,
+          rating: String(cc.customer_rating || cc.risk_level || ''),
+        };
+        o.rate = rateOf(cc.delivery_rate, o.delivered, o.orders);
+        if (o.orders || o.rating) couriers.push(o);
+        if (!total) {
+          total += o.orders;
+          delivered += o.delivered;
+          cancelled += o.cancelled;
+        }
       }
     }
-    let rate = 0;
-    const rateRaw = String(d.delivery_rate ?? d.success_rate ?? '');
-    const m = rateRaw.match(/[\d.]+/);
-    if (m) rate = Math.round(parseFloat(m[0]) * 10) / 10;
-    else if (total > 0) rate = Math.round((delivered / total) * 1000) / 10;
-    return res.status(200).json({ ok: true, total, delivered, cancelled, rate });
+    const rate = rateOf(d.delivery_rate ?? d.success_rate, delivered, total);
+    return res.status(200).json({ ok: true, source: 'free', total, delivered, cancelled, rate, couriers });
   } catch (e) {
     return res.status(502).json({ ok: false, error: 'lookup failed: ' + String(e).slice(0, 120) });
   }
