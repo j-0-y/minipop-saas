@@ -10,6 +10,7 @@ import React, {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
 import type { ShopData } from "@/lib/types";
 import { todayBn, uid, codOf } from "@/lib/utils";
@@ -331,6 +332,16 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     let dead = false;
+    // Unmount/remount-e (back+login flow) purano channel age sorate hobe —
+    // nahole "cannot add callbacks after subscribe()" error ase. Eita chilo asol bug.
+    let ch: RealtimeChannel | null = null;
+    const dropChannel = () => {
+      try {
+        const sb = getSupabase();
+        if (sb && ch) sb.removeChannel(ch);
+      } catch {}
+      ch = null;
+    };
     (async () => {
       try {
         const sb = getSupabase();
@@ -395,7 +406,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         }
         setCloudMsg("☁️ কানেক্ট ✅ — live");
         await drain(shopId);
-        const ch = sb
+        if (dead) return;
+        dropChannel();
+        ch = sb
           .channel("shop-" + shopId)
           .on(
             "postgres_changes",
@@ -427,13 +440,11 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             }
           )
           .subscribe((st: string) => {
+            if (dead) return;
             if (st === "SUBSCRIBED") setCloudMsg("☁️ কানেক্ট ✅ — live");
+            else if (st === "CHANNEL_ERROR" || st === "TIMED_OUT")
+              setCloudMsg("❌ live লাইন কাটা — নিচে 🔄 Reload দিন (1 বার)");
           });
-        return () => {
-          try {
-            sb.removeChannel(ch);
-          } catch {}
-        };
       } catch (e) {
         setCloudMsg("❌ " + (e instanceof Error ? e.message : "sync error"));
       }
@@ -441,6 +452,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     })();
     return () => {
       dead = true;
+      dropChannel();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authed, shopId]);
