@@ -22,7 +22,7 @@ const FEATURES = [
 const STEPS = [
   { n: "১", t: "অ্যাকাউন্ট নিন", d: "দোকানের মালিক আপনার লগইন বানিয়ে দেবেন।" },
   { n: "২", t: "Login korun", d: "Phone/laptop — jekhan theke khusi." },
-  { n: "৩", t: "Business chalান", d: "Stock, order, courier, profit — ek jaygay." },
+  { n: "৩", t: "Business chalan", d: "Stock, order, courier, profit — ek jaygay." },
 ];
 
 export default function Landing() {
@@ -43,7 +43,8 @@ export default function Landing() {
       <section className="bg-gradient-to-br from-brand to-brand-dark px-5 pb-10 pt-8 text-white">
         <p className="text-sm font-bold opacity-90">F-Commerce koren? 👗</p>
         <h1 className="mt-1 text-3xl font-extrabold leading-tight">
-          Dokan chalান<br />
+          Dokan chalan
+          <br />
           hassle-free.
         </h1>
         <p className="mt-2 text-[15px] opacity-95">
