@@ -17,6 +17,7 @@ import {
 import { restoreInto } from "@/lib/stock";
 import type { Order, OrderItem, OrderStatus, Product } from "@/lib/types";
 import { Btn, Card, Modal, Empty, Spinner, inputCls } from "@/components/ui";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import ProductImg from "@/components/shared/ProductImg";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -51,7 +52,8 @@ function QuickReply() {
     const query = q.trim().toLowerCase();
     if (query.length < 2) return [];
     const words = query.split(/\s+/);
-    return db.products
+    return (db.products || [])
+      .filter(Boolean)
       .map((p) => {
         const hay = (
           p.name +
@@ -164,7 +166,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
   const localFraud = useMemo(() => {
     if (!phoneOk) return null;
     const target = normPh(phone);
-    const prev = db.orders.filter((o) => normPh(o.phone) === target && (!editing || o.id !== editing.id));
+    const prev = (db.orders || []).filter((o) => o && normPh(o.phone) === target && (!editing || o.id !== editing.id));
     const totalP = prev.length;
     const delivered = prev.filter((o) => o.status === "Delivered").length;
     const bad = prev.filter((o) => o.status === "Cancelled" || o.status === "Returned").length;
@@ -181,8 +183,13 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
     let dead = false;
     setCourierFraud({ loading: true });
     const t = setTimeout(async () => {
-      const rep = await fraudCheck(phone.trim());
-      if (!dead) setCourierFraud(rep ? { loading: false, report: rep } : { loading: false, error: "courier history পাওয়া যায়নি" });
+      try {
+        // version mismatch holeo crash noy — graceful fallback
+        const rep = typeof fraudCheck === "function" ? await fraudCheck(phone.trim()) : null;
+        if (!dead) setCourierFraud(rep ? { loading: false, report: rep } : { loading: false, error: "courier history পাওয়া যায়নি" });
+      } catch {
+        if (!dead) setCourierFraud({ loading: false, error: "courier history পাওয়া যায়নি" });
+      }
     }, 700);
     return () => {
       dead = true;
@@ -597,7 +604,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
           </select>
           {prod && (
             <div className="my-1 text-sm text-gray-500">
-              <b>{prod.name}</b> — মোট {prod.variants.reduce((a, v) => a + v.qty, 0)} pcs • ৳{prod.sell}
+              <b>{prod.name}</b> — মোট {(prod.variants || []).reduce((a, v) => a + (v.qty || 0), 0)} pcs • ৳{prod.sell}
             </div>
           )}
           <div className="flex gap-2">
@@ -686,8 +693,9 @@ export default function OrdersTab() {
 
   const syncing = !ready || cloudMsg.includes("⏳") || cloudMsg.includes("সংযোগ নেই");
 
-  const list = db.orders.filter((o) => {
-    const hay = (o.customer + o.phone + o.id + (o.steadfastId || "") + (o.trackingCode || "")).toLowerCase();
+  const list = (db.orders || []).filter((o) => {
+    if (!o) return false;
+    const hay = ((o.customer || "") + (o.phone || "") + (o.id || "") + (o.steadfastId || "") + (o.trackingCode || "")).toLowerCase();
     if (q.trim() && !hay.includes(q.trim().toLowerCase())) return false;
     if (f && o.status !== f) return false;
     return true;
@@ -1012,7 +1020,7 @@ export default function OrdersTab() {
                 </span>
               </div>
               <div className="mt-1.5">
-                {o.items.map((i, j) => {
+                {(o.items || []).map((i, j) => {
                   const p = db.products.find((x) => x.id === i.productId);
                   return (
                     <div key={j} className="my-0.5 flex items-center gap-1.5">
@@ -1171,7 +1179,11 @@ export default function OrdersTab() {
         )}
       </div>
 
-      {modal && <OrderModal editing={editing} onClose={() => { setModal(false); setEditing(null); }} />}
+      {modal && (
+        <ErrorBoundary label="Order modal">
+          <OrderModal editing={editing} onClose={() => { setModal(false); setEditing(null); }} />
+        </ErrorBoundary>
+      )}
     </div>
   );
 }
