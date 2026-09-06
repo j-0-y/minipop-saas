@@ -29,26 +29,55 @@ function Shell() {
   const [showNotif, setShowNotif] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
 
+  const allowed = (id: Tab) => !((id === "reports" || id === "more") && role === "staff");
+
+  // Back button = ager tab (hash history). Login thakle logout-e jabe na — age tab ghurbe.
   useEffect(() => {
+    const fromHash = (): Tab | null => {
+      try {
+        const h = window.location.hash.replace("#", "") as Tab;
+        if (h && TABS.some((t) => t.id === h) && allowed(h)) return h;
+      } catch {}
+      return null;
+    };
+    const init = fromHash();
+    if (init) {
+      setTab(init);
+    } else {
+      try {
+        const lp = sessionStorage.getItem("mp_lastPage") as Tab | null;
+        if (lp && TABS.some((t) => t.id === lp) && allowed(lp)) setTab(lp);
+      } catch {}
+    }
     try {
-      const lp = sessionStorage.getItem("mp_lastPage") as Tab | null;
-      if (lp && TABS.some((t) => t.id === lp)) {
-        if ((lp === "reports" || lp === "more") && role === "staff") return;
-        setTab(lp);
-      }
+      const cur = window.location.hash.replace("#", "");
+      if (!cur) window.history.replaceState({ tab: init || "home" }, "", "#" + (init || "home"));
     } catch {}
+    const onHash = () => {
+      const h = fromHash();
+      if (h) {
+        setTab(h);
+        try {
+          sessionStorage.setItem("mp_lastPage", h);
+        } catch {}
+        window.scrollTo(0, 0);
+      }
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const go = (t: string) => {
     const id = t as Tab;
-    if ((id === "reports" || id === "more") && role === "staff") {
+    if (!allowed(id)) {
       alert("🔒 শুধু মালিক দেখতে পারে");
       return;
     }
     setTab(id);
     try {
       sessionStorage.setItem("mp_lastPage", id);
+      if (window.location.hash !== "#" + id) window.history.pushState({ tab: id }, "", "#" + id);
     } catch {}
     window.scrollTo(0, 0);
   };
