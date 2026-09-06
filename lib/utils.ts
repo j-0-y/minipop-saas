@@ -168,15 +168,97 @@ function stripLabels(s: string): string {
     .trim();
 }
 
-/** Facebook Messenger-er full text (name+phone+address) vag kore dey */
-export function parseCustomerBlock(text: string): { name: string; phone: string; address: string } {
+// Address keyword (জেলা/থানা/পোস্ট... thakle address-signal)
+const ADDR_WORDS =
+  /জেলা|থানা|পোষ্ট|পোস্ট|গ্রাম|বাসা|বাড়ি|হোল্ডিং|রোড|রাস্তা|এলাকা|মহল্লা|পাড়া|ডাকঘর|ডাক|upazila|zilla|district|thana|post|village|house|holding|road|area|zip|postal|address|thikana|ঠিকানা/i;
+
+// BD common first-name (EN + BN) — name chinতে
+const FIRST_NAMES = new Set(
+  (
+    "joy rahim karim rakib tanvir hasan hossain ahmed ahmad mohammad md abdullah " +
+    "arif asif sakib shakib tamim mahmud shahin sohel rubel sumon kamal jamal " +
+    "kamrul nazmul imran fahim fahad nayeem abhi rony rana sajib akash hridoy " +
+    "shakil shanto shuvo subho nusrat fatema mim sharmin shirin tania priya " +
+    "puja sumaiya jannat ayesha khadija riya mousumi tonmoy nasir kabir " +
+    "selim milon bipul jewel raju babul hannan mannan" +
+    "জয় রহিম করিম রাকিব তানভীর হাসান হোসেন আহমেদ মোহাম্মদ আব্দুল্লাহ " +
+    "আরিফ আসিফ সাকিব শাকিব তামিম মাহমুদ শাহিন সোহেল রুবেল সুমন কামাল জামাল " +
+    "কামরুল নাজমুল ইমরান ফাহিম ফাহাদ নাঈম অভি রনি রানা সজীব আকাশ হৃদয় " +
+    "শান্ত শুভ নুসরাত ফাতেমা মিম শারমিন শিরিন তানিয়া প্রিয়া পূজা " +
+    "সুমাইয়া জান্নাত আয়েশা খাদিজা রিয়া মৌসুমী তন্ময় নাসির কবির সেলিম মিলন"
+  ).split(/\s+/)
+);
+
+// BD district (EN + BN) — place chinতে
+const DISTRICTS = new Set(
+  (
+    "dhaka chattogram chittagong cumilla comilla sylhet rajshahi khulna barishal barisal " +
+    "rangpur mymensingh gazipur narayanganj narsingdi tangail kishoreganj manikganj " +
+    "munshiganj netrokona jamalpur sherpur faridpur gopalganj madaripur rajbari " +
+    "shariatpur bogura bogra joypurhat naogaon natore pabna sirajganj dinajpur " +
+    "gaibandha kurigram lalmonirhat nilphamari panchagarh thakurgaon bagerhat " +
+    "chuadanga jashore jessore jhenaidah kushtia magura meherpur narail satkhira " +
+    "barguna bhola jhalokati patuakhali pirojpur bandarban brahmanbaria chandpur " +
+    "coxsbazar feni lakshmipur noakhali rangamati khagrachari habiganj " +
+    "moulvibazar sunamganj " +
+    "ঢাকা চট্টগ্রাম কুমিল্লা সিলেট রাজশাহী খুলনা বরিশাল রংপুর ময়মনসিংহ গাজীপুর " +
+    "নারায়ণগঞ্জ নরসিংদী টাঙ্গাইল কিশোরগঞ্জ মানিকগঞ্জ মুন্সিগঞ্জ নেত্রকোণা জামালপুর " +
+    "শেরপুর ফরিদপুর গোপালগঞ্জ মাদারীপুর রাজবাড়ী শরীয়তপুর বগুড়া জয়পুরহাট নওগাঁ " +
+    "নাটোর পাবনা সিরাজগঞ্জ দিনাজপুর গাইবান্ধা কুড়িগ্রাম লালমনিরহাট নীলফামারী " +
+    "পঞ্চগড় ঠাকুরগাঁও বাগেরহাট চুয়াডাঙ্গা যশোর ঝিনাইদহ কুষ্টিয়া মাগুরা মেহেরপুর " +
+    "নড়াইল সাতক্ষীরা বরগুনা ভোলা ঝালকাঠি পটুয়াখালী পিরোজপুর বান্দরবান " +
+    "ব্রাহ্মণবাড়িয়া চাঁদপুর কক্সবাজার ফেনী লক্ষ্মীপুর নোয়াখালী রাঙ্গামাটি " +
+    "খাগড়াছড়ি হবিগঞ্জ মৌলভীবাজার সুনামগঞ্জ"
+  ).split(/\s+/)
+);
+
+const cleanTok = (w: string) => (w || "").toLowerCase().replace(/[.,]/g, "");
+
+/** line-ta name howar score (besi = name-er moto) */
+function nameScore(l: string): number {
+  const t = (l || "").trim();
+  if (!t) return -99;
+  let s = 0;
+  const words = t.split(/\s+/);
+  const first = cleanTok(words[0]);
+  if (/^(md|mohammad|mohammed|muhammad|mst|sheikh|syed|chowdhury|khan|মোঃ|মোহাম্মদ|মো|শেখ|সৈয়দ|চৌধুরী|খান)$/.test(first)) s += 3;
+  if (FIRST_NAMES.has(first)) s += 3;
+  if (words.length <= 3 && t.length <= 28 && /^[A-Za-z\u0980-\u09FF\s.'-]+$/.test(t)) s += 1;
+  if (/\d/.test(t)) s -= 3;
+  if (ADDR_WORDS.test(t)) s -= 4;
+  return s;
+}
+
+/** line-ta address howar score (besi = address-er moto) */
+function addrScore(l: string): number {
+  const t = (l || "").trim();
+  if (!t) return -99;
+  let s = 0;
+  if (ADDR_WORDS.test(t)) s += 3;
+  s += Math.min((t.match(/,/g) || []).length, 2);
+  if (/\d/.test(t)) s += 2;
+  const firstTok = cleanTok((t.split(/[\s,]+/)[0] || ""));
+  if (firstTok && DISTRICTS.has(firstTok)) s += 3;
+  if (t.length > 45) s += 2;
+  return s;
+}
+
+/** Facebook Messenger-er full text (name+phone+address) vag kore dey.
+ *  Label dekhe chene (জেলা/থানা/ফোন/নাম) — first-line = name dhore na. */
+export function parseCustomerBlock(text: string): {
+  name: string;
+  phone: string;
+  address: string;
+  multi: boolean;
+} {
   const raw = (text || "").replace(/\r/g, "");
   const phone = extractPhone(raw);
   const lines = raw
     .split("\n")
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
-  // phone-ongsho bad diye baki line
+  const multi = lines.length > 1;
+  // phone-ongsho bad diye baki line (label soho porishkar)
   const noPhone = lines
     .map((l) => {
       let x = toEnDigits(l);
@@ -187,11 +269,31 @@ export function parseCustomerBlock(text: string): { name: string; phone: string;
       return stripLabels(x).replace(/\s{2,}/g, " ").replace(/^[:,\-–—\s]+|[:,\-–—\s]+$/g, "").trim();
     })
     .filter((l) => l.length > 0);
-  const multi = lines.length > 1;
-  // multi-line: prothom line = name, baki = address. single-line: name khali, sobtai address
-  const name = (multi ? noPhone[0] || "" : "").slice(0, 60);
-  const address = (multi ? noPhone.slice(1).join(", ") : noPhone.join(", ")).slice(0, 250);
-  return { name, phone, address };
+  let name = "";
+  let addrLines = noPhone;
+  if (multi) {
+    // score-e je line name-er moto (prothom dike), oitai name — address-line kokhono na
+    let idx = -1;
+    for (let i = 0; i < noPhone.length; i++) {
+      const ns = nameScore(noPhone[i]);
+      const as = addrScore(noPhone[i]);
+      const need = i === 0 ? 1 : 2;
+      if (ns >= need && ns >= as) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx >= 0) {
+      name = noPhone[idx].slice(0, 60);
+      addrLines = noPhone.filter((_, i) => i !== idx);
+    }
+  } else {
+    // single line: phone thakle name khali; nahole name-score jetay
+    const s = noPhone[0] || "";
+    if (!phone && nameScore(s) >= 1 && nameScore(s) > addrScore(s)) name = s.slice(0, 60);
+  }
+  const address = addrLines.join(", ").slice(0, 250);
+  return { name, phone, address, multi };
 }
 
 /** Product active check — purano product-e flag nai = active */
