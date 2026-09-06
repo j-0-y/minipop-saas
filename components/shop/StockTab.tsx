@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import { useAuth } from "@/hooks/useAuth";
-import { totalQty, isLow, todayBn, uid, isActive } from "@/lib/utils";
+import { totalQty, isLow, todayBn, uid, isActive, normSize } from "@/lib/utils";
 import { incomingOfVariant } from "@/lib/stock";
 import { Btn, Card, Modal, Empty, inputCls } from "@/components/ui";
 import ProductImg from "@/components/shared/ProductImg";
@@ -110,7 +110,7 @@ export default function StockTab() {
   const [adding, setAdding] = useState(false);
   const [move, setMove] = useState<"in" | "out" | null>(null);
 
-  const sizeKey = (s?: string) => (s || "").trim() || "Free";
+  const sizeKey = (s?: string) => normSize(s);
 
   const counts = useMemo(() => {
     const all = db.products;
@@ -154,6 +154,49 @@ export default function StockTab() {
   const toggleSize = (s: string) =>
     setSizes((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
 
+  // Size cleanup: 2/2T→2Y uniform + same size+color merge (qty jog). Preview dekhe confirm.
+  const cleanupSizes = async () => {
+    let n = 0;
+    const preview: string[] = [];
+    for (const p of db.products) {
+      const seen = new Map<string, string>();
+      const froms = new Set<string>();
+      for (const v of p.variants || []) {
+        const ns = normSize(v.size);
+        const key = ns + "||" + (v.color || "");
+        if (ns !== (v.size || "")) {
+          n++;
+          froms.add(`${v.size || "?"}→${ns}`);
+        }
+        if (seen.has(key)) n++; // merge hobe
+        else seen.set(key, v.id);
+      }
+      if (froms.size) preview.push(`${p.name}: ${[...froms].join(", ")}`);
+    }
+    if (!n) {
+      alert("✅ সব size ঠিক আছে!");
+      return;
+    }
+    if (!confirm(`${n}টা size ঠিক হবে (same size+color merge hoye qty jog hobe):\n\n${preview.slice(0, 10).join("\n")}${preview.length > 10 ? "\n..." : ""}\n\nKorbo?`))
+      return;
+    await mutateAndSync((d) => {
+      for (const p of d.products) {
+        const m = new Map<string, { id: string; size: string; color: string; qty: number }>();
+        for (const v of p.variants || []) {
+          const ns = normSize(v.size);
+          const key = ns + "||" + (v.color || "");
+          const old = m.get(key);
+          if (old) old.qty += +v.qty || 0;
+          else m.set(key, { id: v.id, size: ns, color: v.color || "", qty: +v.qty || 0 });
+        }
+        p.variants = [...m.values()];
+      }
+      d.moves.unshift({ id: uid(), date: todayBn(), text: `🧹 Size uniform: ${n}টা ঠিক` });
+    });
+    setSizes([]);
+    alert("✅ Size sob ek format e!");
+  };
+
   const del = async (p: Product) => {
     if (!confirm(`"${p.name}" ডিলিট করবেন?`)) return;
     await mutateAndSync((d) => {
@@ -185,7 +228,7 @@ export default function StockTab() {
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
-      <div className="my-2 flex gap-2">
+      <div className="my-2 flex flex-wrap gap-2">
         <Btn small onClick={() => setAdding(true)}>
           ➕ নতুন ডিজাইন
         </Btn>
@@ -195,6 +238,11 @@ export default function StockTab() {
         <Btn small color="orange" onClick={() => setMove("out")}>
           📤 স্টক আউট
         </Btn>
+        {!staff && (
+          <Btn small color="gray" onClick={() => void cleanupSizes()} title="2/2T→2Y uniform + merge">
+            🧹 Size ঠিক করুন
+          </Btn>
+        )}
       </div>
       <label className="text-[13px]">
         <input
@@ -284,10 +332,12 @@ export default function StockTab() {
                 </tr>
               </thead>
               <tbody>
-                {p.variants.map((v) => {
-                  const inc = incomingOfVariant(db, p.id, v.id);
-                  const out = (v.qty || 0) <= 0;
-                  return (
+                {(p.variants || [])
+                  .filter((v) => sizes.length === 0 || sizes.includes(sizeKey(v.size)))
+                  .map((v) => {
+                    const inc = incomingOfVariant(db, p.id, v.id);
+                    const out = (v.qty || 0) <= 0;
+                    return (
                     <tr key={v.id} className="text-center">
                       <td className="border border-pink-100 p-1.5 text-[15px] font-extrabold">{v.size}</td>
                       <td className="border border-pink-100 p-1.5">{v.color}</td>

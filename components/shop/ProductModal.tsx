@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import type { Product, Variant } from "@/lib/types";
-import { todayBn, uid } from "@/lib/utils";
+import { todayBn, uid, normSize } from "@/lib/utils";
 import { compressImage } from "@/lib/image";
 import { Btn, Modal, inputCls } from "@/components/ui";
 import ProductImg from "@/components/shared/ProductImg";
@@ -76,7 +76,7 @@ export default function ProductModal({
     }
     const vars: Variant[] = rows.map((r) => ({
       id: r.vid || uid(),
-      size: r.size.trim() || "Free",
+      size: normSize(r.size),
       color: r.color.trim(),
       qty: parseInt(String(r.qty)) || 0,
     }));
