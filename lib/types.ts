@@ -22,6 +22,8 @@ export interface Product {
   low: number;
   variants: Variant[];
   img?: string;
+  /** false = apatoto sell bondho (stock list-e lukano). Na thakle active. */
+  active?: boolean;
 }
 
 export interface OrderItem {
@@ -72,7 +74,11 @@ export interface AdExpense {
   ts: number;
   label: string;
   ch: string;
+  /** sobsomoy BDT-te (dollar hole entry-rate diye convert kore rakha) */
   amount: number;
+  /** dollar-e dile mone rakho (display jonno) */
+  usd?: number;
+  rate?: number;
 }
 
 export interface Move {
@@ -95,6 +101,8 @@ export interface ShipZone {
 
 export interface Settings {
   pin?: string;
+  /** 1 dollar = koto taka (ad entry jonno, jekono somoy bodlano jay) */
+  fxRate?: number;
   ship?: {
     inside: ShipZone;
     sub: ShipZone;

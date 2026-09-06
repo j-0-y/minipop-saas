@@ -136,3 +136,65 @@ export function buildParcelBody(o: Order) {
 export function validPhone(p: string): boolean {
   return /^01\d{9}$/.test((p || "").trim());
 }
+
+/** Bangla/Arabic/fullwidth digit → English (017 o ০১৭ — dui tai cholbe) */
+export function toEnDigits(s: string): string {
+  const map: Record<string, string> = {
+    "০": "0", "১": "1", "২": "2", "৩": "3", "৪": "4",
+    "৫": "5", "৬": "6", "৭": "7", "৮": "8", "৯": "9",
+    "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
+    "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+    "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4",
+    "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9",
+    "０": "0", "１": "1", "２": "2", "３": "3", "４": "4",
+    "５": "5", "６": "6", "７": "7", "８": "8", "９": "9",
+  };
+  return (s || "").replace(/[০-৯٠-٩۰-۹０-９]/g, (ch) => map[ch] || ch);
+}
+
+/** Text theke prothom BD mobile number (01XXXXXXXXX, space/dash soho) */
+export function extractPhone(text: string): string {
+  const compact = toEnDigits(text || "").replace(/[\s\-.()]/g, "");
+  const m = compact.match(/(?:\+?880|0)1[3-9]\d{8}/);
+  if (!m) return "";
+  let d = m[0].replace(/^\+/, "");
+  if (d.startsWith("880")) d = "0" + d.slice(3);
+  return d.length === 11 ? d : "";
+}
+
+function stripLabels(s: string): string {
+  return (s || "")
+    .replace(/^(name|naam|customer|নাম|ক্রেতা|phone|mobile|ফোন|মোবাইল|address|thikana|ঠিকানা)\s*[:：\-–—]+\s*/i, "")
+    .trim();
+}
+
+/** Facebook Messenger-er full text (name+phone+address) vag kore dey */
+export function parseCustomerBlock(text: string): { name: string; phone: string; address: string } {
+  const raw = (text || "").replace(/\r/g, "");
+  const phone = extractPhone(raw);
+  const lines = raw
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  // phone-ongsho bad diye baki line
+  const noPhone = lines
+    .map((l) => {
+      let x = toEnDigits(l);
+      if (phone) {
+        const alt = [phone, "+88" + phone.slice(1), "88" + phone.slice(1), phone.slice(1)];
+        for (const a of alt) x = x.split(a).join(" ");
+      }
+      return stripLabels(x).replace(/\s{2,}/g, " ").replace(/^[:,\-–—\s]+|[:,\-–—\s]+$/g, "").trim();
+    })
+    .filter((l) => l.length > 0);
+  const multi = lines.length > 1;
+  // multi-line: prothom line = name, baki = address. single-line: name khali, sobtai address
+  const name = (multi ? noPhone[0] || "" : "").slice(0, 60);
+  const address = (multi ? noPhone.slice(1).join(", ") : noPhone.join(", ")).slice(0, 250);
+  return { name, phone, address };
+}
+
+/** Product active check — purano product-e flag nai = active */
+export function isActive(p: { active?: boolean }): boolean {
+  return p.active !== false;
+}
