@@ -137,6 +137,21 @@ export default function StockTab() {
     });
   };
 
+  // Manual serial: array order tai display order (notun sobar upore ase).
+  // Up/down chaple pashapashi jon swap hoy + sob device-e same serial jay.
+  const moveSerial = async (p: Product, dir: -1 | 1) => {
+    const i = db.products.findIndex((x) => x.id === p.id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= db.products.length) return;
+    await mutateAndSync((d) => {
+      const a = d.products.findIndex((x) => x.id === p.id);
+      const b = a + dir;
+      if (a < 0 || b < 0 || b >= d.products.length) return;
+      const [it] = d.products.splice(a, 1);
+      d.products.splice(b, 0, it);
+    });
+  };
+
   return (
     <div>
       <input
@@ -179,7 +194,7 @@ export default function StockTab() {
         ))}
       </div>
       <p className="my-1 text-xs text-gray-400">
-        👆 ছবি দেখে ড্রেস চিনুন • ✏️=নাম/দাম/ছবি বদলান • 📥=নতুন মাল এলে • লাল ⚠️ মানে শেষ!
+        👆 ছবি দেখে ড্রেস চিনুন • ✏️=নাম/দাম/ছবি বদলান • 📥=নতুন মাল এলে • <b>0 ❌</b> মানে শেষ!
       </p>
 
       <div className="mt-2">
@@ -200,6 +215,12 @@ export default function StockTab() {
               </div>
               {!staff && (
                 <div className="flex flex-none gap-1">
+                  <Btn small color="gray" onClick={() => void moveSerial(p, -1)} title="উপরে তুলুন">
+                    ↑
+                  </Btn>
+                  <Btn small color="gray" onClick={() => void moveSerial(p, 1)} title="নিচে নামান">
+                    ↓
+                  </Btn>
                   <Btn small color="blue" onClick={() => setEditing(p)}>
                     ✏️
                   </Btn>
@@ -220,18 +241,25 @@ export default function StockTab() {
               <tbody>
                 {p.variants.map((v) => {
                   const inc = incomingOfVariant(db, p.id, v.id);
+                  const out = (v.qty || 0) <= 0;
                   return (
                     <tr key={v.id} className="text-center">
                       <td className="border border-pink-100 p-1.5">{v.size}</td>
                       <td className="border border-pink-100 p-1.5">{v.color}</td>
                       <td
                         className={`border border-pink-100 p-1.5 font-bold ${
-                          v.qty <= p.low ? "text-red-700" : "text-green-700"
+                          out ? "bg-red-50 text-red-700" : v.qty <= p.low ? "text-red-700" : "text-green-700"
                         }`}
                       >
-                        {v.qty} pcs
+                        {out ? (
+                          <span className="text-lg font-extrabold">0 ❌</span>
+                        ) : (
+                          <>
+                            {v.qty} pcs
+                            {v.qty <= p.low ? " ⚠️" : ""}
+                          </>
+                        )}
                         {inc > 0 && <small className="text-blue-700"> (+{inc})</small>}
-                        {v.qty <= p.low ? " ⚠️" : ""}
                       </td>
                     </tr>
                   );
