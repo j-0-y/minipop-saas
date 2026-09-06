@@ -11,7 +11,7 @@ import ProductModal from "./ProductModal";
 import type { Product } from "@/lib/types";
 
 function MoveModal({ mode, onClose }: { mode: "in" | "out"; onClose: () => void }) {
-  const { db, mutate } = useShop();
+  const { db, mutateAndSync } = useShop();
   const [pid, setPid] = useState(db.products[0]?.id || "");
   const prod = db.products.find((p) => p.id === pid);
   const [vid, setVid] = useState(prod?.variants[0]?.id || "");
@@ -21,7 +21,7 @@ function MoveModal({ mode, onClose }: { mode: "in" | "out"; onClose: () => void 
   const variant = prod?.variants.find((v) => v.id === vid);
   const q = parseInt(qty) || 0;
 
-  const submit = () => {
+  const submit = async () => {
     if (!prod || !variant) {
       alert("Dress select korun");
       return;
@@ -34,7 +34,7 @@ function MoveModal({ mode, onClose }: { mode: "in" | "out"; onClose: () => void 
       alert(`স্টকে মাত্র ${variant.qty} pcs আছে!`);
       return;
     }
-    mutate((d) => {
+    await mutateAndSync((d) => {
       const p = d.products.find((x) => x.id === pid);
       const v = p?.variants.find((x) => x.id === vid);
       if (!v) return;
@@ -91,7 +91,7 @@ function MoveModal({ mode, onClose }: { mode: "in" | "out"; onClose: () => void 
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
-      <Btn color={mode === "in" ? "green" : "orange"} onClick={submit}>
+      <Btn color={mode === "in" ? "green" : "orange"} onClick={() => void submit()}>
         {mode === "in" ? "✅ স্টক বাড়ান" : "✅ স্টক কমান"}
       </Btn>
     </Modal>
@@ -99,7 +99,7 @@ function MoveModal({ mode, onClose }: { mode: "in" | "out"; onClose: () => void 
 }
 
 export default function StockTab() {
-  const { db, mutate } = useShop();
+  const { db, mutateAndSync } = useShop();
   const { role } = useAuth();
   const staff = role === "staff";
   const [q, setQ] = useState("");
@@ -129,9 +129,9 @@ export default function StockTab() {
     return r;
   }, [db.products, q, lowOnly, show]);
 
-  const del = (p: Product) => {
+  const del = async (p: Product) => {
     if (!confirm(`"${p.name}" ডিলিট করবেন?`)) return;
-    mutate((d) => {
+    await mutateAndSync((d) => {
       d.products = d.products.filter((x) => x.id !== p.id);
       d.moves.unshift({ id: uid(), date: todayBn(), text: `🗑️ ডিলিট: ${p.name}` });
     });
@@ -203,7 +203,7 @@ export default function StockTab() {
                   <Btn small color="blue" onClick={() => setEditing(p)}>
                     ✏️
                   </Btn>
-                  <Btn small color="red" onClick={() => del(p)}>
+                  <Btn small color="red" onClick={() => void del(p)}>
                     🗑️
                   </Btn>
                 </div>

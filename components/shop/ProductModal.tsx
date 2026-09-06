@@ -24,7 +24,7 @@ export default function ProductModal({
   product: Product | null;
   onClose: () => void;
 }) {
-  const { mutate } = useShop();
+  const { mutateAndSync } = useShop();
   const isEdit = !!product;
   const [name, setName] = useState(product?.name || "");
   const [code, setCode] = useState(product?.code || "");
@@ -60,7 +60,11 @@ export default function ProductModal({
     setBusy(false);
   };
 
-  const save = () => {
+  const save = async () => {
+    if (busy) {
+      alert("ছবি ready হচ্ছে, ২ সেকেন্ড পরে সেভ দিন");
+      return;
+    }
     const nm = name.trim();
     if (!nm) {
       alert("ড্রেসের নাম দিন");
@@ -77,7 +81,8 @@ export default function ProductModal({
       qty: parseInt(String(r.qty)) || 0,
     }));
     const total = vars.reduce((a, v) => a + v.qty, 0);
-    mutate((d) => {
+    // cloud-confirm na howa porjonto wait — nahole reload-e chobi/edit harabe
+    await mutateAndSync((d) => {
       if (isEdit && product) {
         const p = d.products.find((x) => x.id === product.id);
         if (!p) return;
