@@ -105,9 +105,12 @@ export default function StockTab() {
   const [q, setQ] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
   const [show, setShow] = useState<"active" | "inactive" | "all">("active");
+  const [sizes, setSizes] = useState<string[]>([]);
   const [editing, setEditing] = useState<Product | null>(null);
   const [adding, setAdding] = useState(false);
   const [move, setMove] = useState<"in" | "out" | null>(null);
+
+  const sizeKey = (s?: string) => (s || "").trim() || "Free";
 
   const counts = useMemo(() => {
     const all = db.products;
@@ -118,6 +121,23 @@ export default function StockTab() {
     };
   }, [db.products]);
 
+  // Stock-e ache emon sob size (boyosh jiggesh korlei tap)
+  const availSizes = useMemo(() => {
+    const base =
+      show === "active" ? db.products.filter(isActive) : show === "inactive" ? db.products.filter((p) => !isActive(p)) : db.products;
+    const pcs = new Map<string, number>();
+    for (const p of base || []) {
+      for (const v of p.variants || []) {
+        const k = sizeKey(v.size);
+        pcs.set(k, (pcs.get(k) || 0) + (v.qty || 0));
+      }
+    }
+    return [...pcs.entries()]
+      .filter(([, n]) => n > 0)
+      .map(([s]) => s)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [db.products, show]);
+
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     let r = db.products.filter((p) =>
@@ -126,8 +146,13 @@ export default function StockTab() {
     if (show === "active") r = r.filter(isActive);
     else if (show === "inactive") r = r.filter((p) => !isActive(p));
     if (lowOnly) r = r.filter(isLow);
+    if (sizes.length > 0)
+      r = r.filter((p) => (p.variants || []).some((v) => sizes.includes(sizeKey(v.size)) && (v.qty || 0) > 0));
     return r;
-  }, [db.products, q, lowOnly, show]);
+  }, [db.products, q, lowOnly, show, sizes]);
+
+  const toggleSize = (s: string) =>
+    setSizes((prev) => (prev.includes(s) ? prev.filter((x) => x !== s) : [...prev, s]));
 
   const del = async (p: Product) => {
     if (!confirm(`"${p.name}" ডিলিট করবেন?`)) return;
@@ -193,6 +218,26 @@ export default function StockTab() {
           </Btn>
         ))}
       </div>
+      {availSizes.length > 0 && (
+        <div className="mt-2">
+          <small className="font-bold text-gray-600">📏 Size filter (একাধিক দেওয়া যায়):</small>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {availSizes.map((s) => (
+              <Btn key={s} small color={sizes.includes(s) ? "pink" : "gray"} onClick={() => toggleSize(s)}>
+                {s}
+              </Btn>
+            ))}
+            {sizes.length > 0 && (
+              <Btn small color="red" onClick={() => setSizes([])}>
+                ✕ Clear
+              </Btn>
+            )}
+          </div>
+          {sizes.length > 0 && (
+            <small className="text-gray-500">দেখাচ্ছে: {sizes.join(", ")} (stock আছে এমন ডিজাইন)</small>
+          )}
+        </div>
+      )}
       <p className="my-1 text-xs text-gray-400">
         👆 ছবি দেখে ড্রেস চিনুন • ✏️=নাম/দাম/ছবি বদলান • 📥=নতুন মাল এলে • <b>0 ❌</b> মানে শেষ!
       </p>
