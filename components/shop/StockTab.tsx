@@ -201,20 +201,20 @@ export default function StockTab() {
         {list.length === 0 && <Empty text="কিছু পাওয়া যায়নি" />}
         {list.map((p) => (
           <Card key={p.id} className="mb-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-2">
-                <ProductImg src={p.img} size={80} />
-                <div className="min-w-0">
-                  <b className="block truncate">
-                    {p.name} {!isActive(p) && <span className="text-xs text-gray-400">⏸️ বন্ধ</span>}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <ProductImg src={p.img} size={72} />
+                <div className="min-w-0 flex-1">
+                  <b className="block break-words text-[15px] font-extrabold leading-snug">
+                    {p.name} {!isActive(p) && <span className="text-xs font-bold text-gray-400">⏸️ বন্ধ</span>}
                   </b>
-                  <small className="text-gray-400">
+                  <small className="block text-gray-400">
                     {p.code} • {p.cat} • বিক্রি ৳{p.sell}
                   </small>
                 </div>
               </div>
               {!staff && (
-                <div className="flex flex-none gap-1">
+                <div className="ml-auto flex flex-none gap-1">
                   <Btn small color="gray" onClick={() => void moveSerial(p, -1)} title="উপরে তুলুন">
                     ↑
                   </Btn>
@@ -244,10 +244,10 @@ export default function StockTab() {
                   const out = (v.qty || 0) <= 0;
                   return (
                     <tr key={v.id} className="text-center">
-                      <td className="border border-pink-100 p-1.5">{v.size}</td>
+                      <td className="border border-pink-100 p-1.5 text-[15px] font-extrabold">{v.size}</td>
                       <td className="border border-pink-100 p-1.5">{v.color}</td>
                       <td
-                        className={`border border-pink-100 p-1.5 font-bold ${
+                        className={`border border-pink-100 p-1.5 text-[15px] font-bold ${
                           out ? "bg-red-50 text-red-700" : v.qty <= p.low ? "text-red-700" : "text-green-700"
                         }`}
                       >
