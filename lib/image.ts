@@ -1,6 +1,7 @@
 /**
  * Client-side image compress (phone photo → ~50-150KB JPEG).
  * No server needed — works offline, syncs inside shop JSON.
+ * localStorage (~5MB) + cloud row safe rakhte 220KB char limit porjonto shrink kore.
  */
 export function compressImage(file: File, max = 600, q = 0.65): Promise<string> {
   return new Promise((res, rej) => {
@@ -25,6 +26,22 @@ export function compressImage(file: File, max = 600, q = 0.65): Promise<string> 
             c2.height = Math.max(1, Math.round(h * 0.7));
             c2.getContext("2d")?.drawImage(c, 0, 0, c2.width, c2.height);
             d = c2.toDataURL("image/jpeg", 0.55);
+          }
+          // tobuo boro thakle aro choto koro (phone memory full + cloud fail atkate)
+          let guard = 0;
+          let cw = c.width;
+          let chh = c.height;
+          let qq = 0.55;
+          while (d.length > 220000 && guard < 3 && cw > 200) {
+            guard++;
+            cw = Math.max(1, Math.round(cw * 0.7));
+            chh = Math.max(1, Math.round(chh * 0.7));
+            qq = Math.max(0.4, qq - 0.05);
+            const cx = document.createElement("canvas");
+            cx.width = cw;
+            cx.height = chh;
+            cx.getContext("2d")?.drawImage(im, 0, 0, cw, chh);
+            d = cx.toDataURL("image/jpeg", qq);
           }
           res(d);
         } catch (e) {
