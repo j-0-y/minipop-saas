@@ -296,6 +296,16 @@ export function parseCustomerBlock(text: string): {
   return { name, phone, address, multi };
 }
 
+/** Size label uniform koro: 2/2T→2Y, 2 y→2Y, 18m→18M. Khali = Free. */
+export function normSize(s?: string): string {
+  let t = (s || "").trim();
+  if (!t) return "Free";
+  if (/^\d{1,2}[Tt]$/.test(t)) return t.slice(0, -1) + "Y";
+  if (/^[1-9]$/.test(t)) return t + "Y";
+  if (/^\d/i.test(t)) return t.toUpperCase().replace(/\s+/g, "");
+  return t;
+}
+
 /** Product active check — purano product-e flag nai = active */
 export function isActive(p: { active?: boolean }): boolean {
   return p.active !== false;
