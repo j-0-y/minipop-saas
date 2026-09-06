@@ -12,6 +12,9 @@ import {
   guessZone,
   zoneName,
   DEFAULT_SHIP,
+  toEnDigits,
+  parseCustomerBlock,
+  isActive,
   type Zone,
 } from "@/lib/utils";
 import { restoreInto } from "@/lib/stock";
@@ -54,6 +57,7 @@ function QuickReply() {
     const words = query.split(/\s+/);
     return (db.products || [])
       .filter(Boolean)
+      .filter(isActive)
       .map((p) => {
         const hay = (
           p.name +
@@ -134,7 +138,10 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
   const [codManual, setCodManual] = useState(!!editing);
   const [autoSend, setAutoSend] = useState(!editing);
   const [busy, setBusy] = useState(false);
-  const [pid, setPid] = useState(db.products[0]?.id || "");
+  const activeProducts = useMemo(() => (db.products || []).filter(isActive), [db.products]);
+  const [pid, setPid] = useState(
+    () => db.products.find(isActive)?.id || db.products[0]?.id || ""
+  );
   const [vid, setVid] = useState("");
   const [qty, setQty] = useState("1");
 
@@ -158,6 +165,10 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
     const n = parseInt(qty) || 1;
     if (!p || !v) {
       alert("Dress select korun");
+      return;
+    }
+    if (!isActive(p)) {
+      alert("এই ডিজাইন বন্ধ আছে — স্টক ট্যাবে চালু করুন");
       return;
     }
     if (v.qty < n) {
@@ -376,16 +387,81 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             ⚠️ Parcel পাঠানো হয়ে গেছে (CID: {editing.steadfastId}) — এখানে বদলালে Steadfast dashboard থেকেও বদলে নিন।
           </p>
         )}
-        <input className={inputCls} placeholder="কাস্টমার নাম *" value={name} onChange={(e) => setName(e.target.value)} />
+        <input
+          className={inputCls}
+          placeholder="কাস্টমার নাম * (full text paste করলেও নাম নিবে)"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onPaste={(e) => {
+            const t = e.clipboardData.getData("text");
+            if (t && (t.includes("\n") || t.length > 30)) {
+              e.preventDefault();
+              const p = parseCustomerBlock(t);
+              if (p.name) setName(p.name);
+              if (p.phone) setPhone(p.phone);
+              if (p.address) onAddr(p.address);
+            }
+          }}
+        />
         <div className="flex gap-2">
-          <input className={inputCls} placeholder="ফোন * 01XXXXXXXXX" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, "").slice(0, 11))} />
+          <div className="flex w-full gap-1">
+            <input
+              className={inputCls}
+              placeholder="ফোন * 01XXXXXXXXX (বাংলা সংখ্যাও চলবে)"
+              value={phone}
+              onChange={(e) => setPhone(toEnDigits(e.target.value).replace(/[^0-9]/g, "").slice(0, 11))}
+              onPaste={(e) => {
+                const t = e.clipboardData.getData("text");
+                if (t && (t.includes("\n") || toEnDigits(t).replace(/[^0-9]/g, "").length > 11)) {
+                  e.preventDefault();
+                  const p = parseCustomerBlock(t);
+                  if (p.phone) setPhone(p.phone);
+                  if (p.name) setName(p.name);
+                  if (p.address) onAddr(p.address);
+                }
+              }}
+            />
+            {phone.trim() !== "" && (
+              <button
+                className="my-1.5 flex-none rounded-[10px] bg-gray-200 px-3 text-lg active:scale-95"
+                title="ফোন কপি (Steadfast fraud check এর জন্য)"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(phone.trim());
+                    alert("✅ ফোন কপি হয়েছে!");
+                  } catch {
+                    prompt("কপি করুন:", phone.trim());
+                  }
+                }}
+              >
+                📋
+              </button>
+            )}
+          </div>
           <select className={inputCls} value={pay} onChange={(e) => setPay(e.target.value)}>
             {["COD", "bKash", "Nagad", "Rocket", "Bank", "Advance+DUE"].map((p) => (
               <option key={p}>{p}</option>
             ))}
           </select>
         </div>
-        <textarea className={inputCls} rows={2} placeholder="ঠিকানা *" value={addr} onChange={(e) => onAddr(e.target.value)} />
+        <textarea
+          className={inputCls}
+          rows={2}
+          placeholder="ঠিকানা * (full text paste করলে নাম+ফোন বাদ যাবে)"
+          value={addr}
+          onChange={(e) => onAddr(e.target.value)}
+          onPaste={(e) => {
+            const t = e.clipboardData.getData("text");
+            if (t && (t.includes("\n") || t.length > 60)) {
+              e.preventDefault();
+              const p = parseCustomerBlock(t);
+              if (p.address) onAddr(p.address);
+              else onAddr(t.trim().slice(0, 250));
+              if (p.phone && !phone.trim()) setPhone(p.phone);
+              if (p.name && !name.trim()) setName(p.name);
+            }
+          }}
+        />
         <div className="flex gap-2">
           <select
             className={inputCls}
@@ -412,12 +488,15 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         <div className="rounded-xl bg-pink-50 p-2">
           <h3 className="text-sm font-bold">কোন ড্রেস নিল?</h3>
           <select className={inputCls} value={pid} onChange={(e) => { setPid(e.target.value); setVid(""); }}>
-            {db.products.map((p) => (
+            {activeProducts.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
             ))}
           </select>
+          {activeProducts.length === 0 && (
+            <small className="text-red-600">সব ডিজাইন বন্ধ আছে — স্টক ট্যাবে চালু করুন।</small>
+          )}
           <select className={inputCls} value={vid} onChange={(e) => setVid(e.target.value)}>
             {(prod?.variants || []).map((v) => (
               <option key={v.id} value={v.id}>

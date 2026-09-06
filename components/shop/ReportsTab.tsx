@@ -14,7 +14,11 @@ export default function ReportsTab() {
   const [ch, setCh] = useState(CHS[0]);
   const [amt, setAmt] = useState("");
   const [dt, setDt] = useState("");
+  const [cur, setCur] = useState<"USD" | "BDT">("USD");
   const [editId, setEditId] = useState<string | null>(null);
+
+  // 1 dollar = koto taka (settings-e save thake, jekono somoy bodlano jay)
+  const fxRate = db.settings?.fxRate && db.settings.fxRate > 0 ? db.settings.fxRate : 130;
 
   const cutoff = () => {
     const n = Date.now();
@@ -58,9 +62,9 @@ export default function ReportsTab() {
   const pf = rev - cogs - chg - adSum;
 
   const saveAd = async () => {
-    const v = +amt || 0;
+    const v = parseFloat(amt) || 0;
     if (!(v > 0)) {
-      alert("টাকার পরিমাণ দিন");
+      alert(cur === "USD" ? "ডলার কত লিখুন (যেমন 3.31)" : "টাকার পরিমাণ দিন");
       return;
     }
     const dv = dt || new Date().toISOString().slice(0, 10);
@@ -69,30 +73,59 @@ export default function ReportsTab() {
       alert("তারিখ ঠিক নেই");
       return;
     }
+    // Dollar hole ekhonkar rate-e taka baniye FREEZE (pore rate bodlale purano hisab bodlabe na)
+    const bdt = cur === "USD" ? Math.round(v * fxRate * 100) / 100 : Math.round(v * 100) / 100;
+    const autoLabel =
+      cur === "USD"
+        ? `$${v} × ৳${fxRate} (${new Date(ts).toLocaleDateString("bn-BD")})`
+        : new Date(ts).toLocaleDateString("bn-BD");
     await mutateAndSync((d) => {
       if (editId) {
         const a = d.ads.find((x) => x.id === editId);
         if (a) {
           a.ch = ch;
-          a.amount = v;
+          a.amount = bdt;
           a.ts = ts;
-          a.label = new Date(ts).toLocaleDateString("bn-BD");
+          a.label = autoLabel;
+          if (cur === "USD") {
+            a.usd = v;
+            a.rate = fxRate;
+          } else {
+            delete a.usd;
+            delete a.rate;
+          }
         }
-        d.moves.unshift({ id: uid(), date: todayBn(), text: `✏️ এড খরচ এডিট: ${ch} ৳${v}` });
+        d.moves.unshift({ id: uid(), date: todayBn(), text: `✏️ এড খরচ এডিট: ${ch} ৳${bdt}` });
       } else {
         d.ads.unshift({
           id: uid(),
           ts,
-          label: new Date(ts).toLocaleDateString("bn-BD"),
+          label: autoLabel,
           ch,
-          amount: v,
+          amount: bdt,
+          ...(cur === "USD" ? { usd: v, rate: fxRate } : {}),
         });
-        d.moves.unshift({ id: uid(), date: todayBn(), text: `📢 এড খরচ: ${ch} ৳${v}` });
+        d.moves.unshift({ id: uid(), date: todayBn(), text: `📢 এড খরচ: ${ch} ৳${bdt}` });
       }
     });
     setEditId(null);
     setAmt("");
-    alert(editId ? "✅ আপডেট হয়েছে!" : "✅ এড খরচ যোগ হয়েছে");
+    alert(editId ? "✅ আপডেট হয়েছে!" : `✅ এড খরচ যোগ হয়েছে (৳${bdt})`);
+  };
+
+  const changeRate = async () => {
+    const v = prompt("১ ডলার = কত টাকা?", String(fxRate));
+    if (v == null) return;
+    const n = parseFloat(v.replace(/[^0-9.]/g, ""));
+    if (!(n > 0)) {
+      alert("সঠিক রেট দিন");
+      return;
+    }
+    await mutateAndSync((d) => {
+      d.settings = d.settings || {};
+      d.settings.fxRate = Math.round(n * 100) / 100;
+    });
+    alert(`✅ রেট সেভ: ৳${n}/$ (নতুন এন্ট্রিতে লাগবে, পুরানোটা বদলাবে না)`);
   };
 
   const startEdit = (id: string) => {
@@ -100,7 +133,8 @@ export default function ReportsTab() {
     if (!a) return;
     setEditId(id);
     setCh(a.ch);
-    setAmt(String(a.amount));
+    setAmt(a.usd != null ? String(a.usd) : String(a.amount));
+    setCur(a.usd != null ? "USD" : "BDT");
     try {
       setDt(new Date(a.ts).toISOString().slice(0, 10));
     } catch {}
@@ -181,6 +215,21 @@ export default function ReportsTab() {
       <Card className="mt-3">
         <h3 className="font-bold">📢 এড খরচ এন্ট্রি (প্রতিদিন)</h3>
         <p className="text-xs text-gray-500">প্রতিদিন রাতে বসান, প্রফিট থেকে auto বাদ যাবে।</p>
+        <div className="mt-1 flex items-center gap-2 text-[13px]">
+          <span>
+            💲 রেট: <b>৳{fxRate}/$</b>
+          </span>
+          <button className="font-bold text-blue-700 underline" onClick={() => void changeRate()}>
+            বদলান
+          </button>
+        </div>
+        <div className="mt-1.5 flex gap-1.5">
+          {(["USD", "BDT"] as const).map((c) => (
+            <Btn key={c} small color={cur === c ? "pink" : "gray"} onClick={() => { setCur(c); setAmt(""); }} className="flex-1">
+              {c === "USD" ? "💵 ডলারে ($)" : "৳ টাকায়"}
+            </Btn>
+          ))}
+        </div>
         <div className="flex gap-2">
           <select className={inputCls} value={ch} onChange={(e) => setCh(e.target.value)}>
             {CHS.map((c) => (
@@ -190,11 +239,17 @@ export default function ReportsTab() {
           <input
             className={inputCls}
             type="number"
-            placeholder="টাকা ৳"
+            step="any"
+            placeholder={cur === "USD" ? "ডলার $ (যেমন 3.31)" : "টাকা ৳"}
             value={amt}
             onChange={(e) => setAmt(e.target.value)}
           />
         </div>
+        {cur === "USD" && (parseFloat(amt) || 0) > 0 && (
+          <p className="text-xs text-gray-500">
+            = ৳{Math.round((parseFloat(amt) || 0) * fxRate * 100) / 100} (প্রফিটে এটাই কাটবে)
+          </p>
+        )}
         <input className={inputCls} type="date" value={dt} onChange={(e) => setDt(e.target.value)} />
         <Btn color="orange" onClick={saveAd}>
           {editId ? "💾 আপডেট করুন" : "➕ এড খরচ যোগ"}

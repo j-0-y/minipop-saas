@@ -41,6 +41,7 @@ export default function ProductModal({
         ]
   );
   const [img, setImg] = useState(product?.img || "");
+  const [active, setActive] = useState(product?.active !== false);
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -88,6 +89,7 @@ export default function ProductModal({
         p.low = +low || 5;
         p.variants = vars;
         p.img = img;
+        p.active = active;
         d.moves.unshift({ id: uid(), date: todayBn(), text: `✏️ আপডেট: ${nm} (এখন ${total} pcs)` });
       } else {
         d.products.unshift({
@@ -100,6 +102,7 @@ export default function ProductModal({
           low: +low || 5,
           variants: vars,
           img,
+          active,
         });
         d.moves.unshift({ id: uid(), date: todayBn(), text: `➕ নতুন ডিজাইন: ${nm} (${total} pcs)` });
       }
@@ -153,6 +156,15 @@ export default function ProductModal({
         <input className={inputCls} type="number" placeholder="কেনা দাম ৳" value={buy} onChange={(e) => setBuy(e.target.value)} />
         <input className={inputCls} type="number" placeholder="বিক্রি দাম ৳ *" value={sell} onChange={(e) => setSell(e.target.value)} />
       </div>
+      <label className="mt-1 block text-[13px]">
+        <input
+          type="checkbox"
+          className="mr-1 h-4 w-4 align-middle"
+          checked={active}
+          onChange={(e) => setActive(e.target.checked)}
+        />{" "}
+        ✅ চালু আছে (বন্ধ করলে স্টক/অর্ডারে দেখাবে না, পরে আবার চালু করা যাবে)
+      </label>
 
       <h3 className="mt-2 text-sm font-bold">Size / Color + Qty</h3>
       {rows.map((r, i) => (

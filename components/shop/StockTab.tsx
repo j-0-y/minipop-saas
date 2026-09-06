@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import { useAuth } from "@/hooks/useAuth";
-import { totalQty, isLow, todayBn, uid } from "@/lib/utils";
+import { totalQty, isLow, todayBn, uid, isActive } from "@/lib/utils";
 import { incomingOfVariant } from "@/lib/stock";
 import { Btn, Card, Modal, Empty, inputCls } from "@/components/ui";
 import ProductImg from "@/components/shared/ProductImg";
@@ -104,18 +104,30 @@ export default function StockTab() {
   const staff = role === "staff";
   const [q, setQ] = useState("");
   const [lowOnly, setLowOnly] = useState(false);
+  const [show, setShow] = useState<"active" | "inactive" | "all">("active");
   const [editing, setEditing] = useState<Product | null>(null);
   const [adding, setAdding] = useState(false);
   const [move, setMove] = useState<"in" | "out" | null>(null);
+
+  const counts = useMemo(() => {
+    const all = db.products;
+    return {
+      active: all.filter(isActive).length,
+      inactive: all.filter((p) => !isActive(p)).length,
+      all: all.length,
+    };
+  }, [db.products]);
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     let r = db.products.filter((p) =>
       (p.name + " " + p.code + " " + p.cat).toLowerCase().includes(s)
     );
+    if (show === "active") r = r.filter(isActive);
+    else if (show === "inactive") r = r.filter((p) => !isActive(p));
     if (lowOnly) r = r.filter(isLow);
     return r;
-  }, [db.products, q, lowOnly]);
+  }, [db.products, q, lowOnly, show]);
 
   const del = (p: Product) => {
     if (!confirm(`"${p.name}" ডিলিট করবেন?`)) return;
@@ -153,6 +165,19 @@ export default function StockTab() {
         />
         শুধু লো স্টক দেখান
       </label>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {(
+          [
+            ["active", `সক্রিয় (${counts.active})`],
+            ["inactive", `⏸️ বন্ধ (${counts.inactive})`],
+            ["all", `সব (${counts.all})`],
+          ] as Array<["active" | "inactive" | "all", string]>
+        ).map(([v, l]) => (
+          <Btn key={v} small color={show === v ? "pink" : "gray"} onClick={() => setShow(v)}>
+            {l}
+          </Btn>
+        ))}
+      </div>
       <p className="my-1 text-xs text-gray-400">
         👆 ছবি দেখে ড্রেস চিনুন • ✏️=নাম/দাম/ছবি বদলান • 📥=নতুন মাল এলে • লাল ⚠️ মানে শেষ!
       </p>
@@ -165,7 +190,9 @@ export default function StockTab() {
               <div className="flex min-w-0 items-center gap-2">
                 <ProductImg src={p.img} size={80} />
                 <div className="min-w-0">
-                  <b className="block truncate">{p.name}</b>
+                  <b className="block truncate">
+                    {p.name} {!isActive(p) && <span className="text-xs text-gray-400">⏸️ বন্ধ</span>}
+                  </b>
                   <small className="text-gray-400">
                     {p.code} • {p.cat} • বিক্রি ৳{p.sell}
                   </small>
