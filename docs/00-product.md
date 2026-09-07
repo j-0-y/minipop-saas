@@ -123,7 +123,8 @@ theke ele abar restore hoy na) — soriyo na.
 ## 6. Order tab — field rules
 
 Create modal: name/phone/address (smart paste), payment, zone (address theke
-auto-guess, haate bodlano jay), CID (optional), dress+variant+qty, COD
+auto-guess, haate bodlano jay), CID (optional), dress-picker (**chobi+search
+soho**, na thakle `অন্যান্য` = name+buy+sell), variant+qty, COD
 (khali = auto `total+fee`, negative block), note (create-e Steadfast-e jay;
 **edit-e jay NA** — placeholder e lekha ache), auto-send checkbox (default ON).
 Validation: 11-digit `01XXXXXXXXX`, ≥1 item, stock check, COD>0, busy-guard.
