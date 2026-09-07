@@ -166,12 +166,8 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
 
   const addItem = () => {
     const n = parseInt(qty) || 1;
-    // স্টকের বাইরের মাল — stock check নাই, কেনা+বিক্রি দিলেই profit ধরবে
+    // স্টকের বাইরের মাল — stock check নাই, কেনা+বিক্রি দিলেই profit ধরবে (নাম না দিলেও চলবে)
     if (pid === CUSTOM_PID) {
-      if (!cname.trim()) {
-        alert("প্রোডাক্টের নাম দিন");
-        return;
-      }
       const sp = parseInt(csell) || 0;
       if (!(sp > 0)) {
         alert("বিক্রি দাম দিন");
@@ -182,7 +178,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         {
           productId: CUSTOM_PID,
           variantId: `c${Date.now().toString(36)}`,
-          productName: cname.trim().slice(0, 60),
+          productName: cname.trim().slice(0, 60) || "বাইরের মাল",
           variantLabel: "বাইরে",
           qty: n,
           price: sp,
@@ -538,7 +534,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
               <small className="text-xs font-bold">✍️ বাইরের মালের নাম + দাম (profit auto ধরবে)</small>
               <input
                 className={inputCls}
-                placeholder="প্রোডাক্টের নাম * যেমন: বেবি পাঞ্জাবি"
+                placeholder="প্রোডাক্টের নাম (না দিলে ‘বাইরের মাল’)"
                 value={cname}
                 onChange={(e) => setCname(e.target.value)}
               />
@@ -585,10 +581,9 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
-              min={1}
-              placeholder="Qty"
+              placeholder="Qty (যেমন 2)"
               value={qty}
-              onChange={(e) => setQty(e.target.value.replace(/[^0-9]/g, "") || "1")}
+              onChange={(e) => setQty(e.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
             />
             <Btn small color="blue" onClick={addItem}>
               + যোগ
