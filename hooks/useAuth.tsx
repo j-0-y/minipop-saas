@@ -34,44 +34,91 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setShopId(s);
   };
 
+  // Boot + auth listener: slow-net/refresh-race eo auto-login thakbe.
+  // Manual logout chara session kokhono nosto kora hoy na.
   useEffect(() => {
+    const sb = getSupabase();
+    if (!sb) {
+      setReady(true);
+      return;
+    }
+    let dead = false;
+
+    const applyProfile = async (user: { id: string; email?: string | null }) => {
+      // network blip hole 3 bar try — shudhu sotti account nai/dokan-nai hole signOut
+      for (let i = 0; i < 3; i++) {
+        try {
+          const pr = await sb
+            .from("profiles")
+            .select("role,shop_id")
+            .eq("id", user.id)
+            .maybeSingle();
+          if (pr.error) throw new Error(pr.error.message);
+          if (!pr.data) {
+            await sb.auth.signOut();
+            if (!dead) setReady(true);
+            return;
+          }
+          // Shop-chara admin (bootstrap support) login korte parbe — /admin use korbe
+          if (!pr.data.shop_id && (pr.data.role as Role) !== "admin") {
+            await sb.auth.signOut();
+            if (!dead) setReady(true);
+            return;
+          }
+          if (dead) return;
+          setUserEmail(user.email || "");
+          setUserId(user.id);
+          setRoleState((pr.data.role as Role) || "staff");
+          setShopId(pr.data.shop_id || "");
+          setReady(true);
+          return;
+        } catch (e) {
+          if (i === 2) {
+            // session rekhe dilam — user abar try korle dhuke jabe, logout hobe na
+            if (!dead) {
+              setLoginError("⏳ নেট সমস্যা — একটু পরে আবার ঢুকুন (logout হননি)");
+              setReady(true);
+            }
+            return;
+          }
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+      }
+    };
+
     (async () => {
       try {
-        const sb = getSupabase();
-        if (!sb) {
-          setReady(true);
-          return;
-        }
         const session = (await sb.auth.getSession()).data.session;
-        if (!session?.user) {
-          setReady(true);
+        if (dead) return;
+        if (session?.user) {
+          await applyProfile(session.user);
           return;
         }
-        const pr = await sb
-          .from("profiles")
-          .select("role,shop_id")
-          .eq("id", session.user.id)
-          .maybeSingle();
-        if (pr.error || !pr.data) {
-          await sb.auth.signOut();
-          setReady(true);
-          return;
-        }
-        // Shop-chara admin (bootstrap support) login korte parbe — /admin use korbe
-        if (!pr.data.shop_id && (pr.data.role as Role) !== "admin") {
-          await sb.auth.signOut();
-          setReady(true);
-          return;
-        }
-        setUserEmail(session.user.email || "");
-        setUserId(session.user.id);
-        setRoleState((pr.data.role as Role) || "staff");
-        setShopId(pr.data.shop_id || "");
-      } catch {
-        /* offline — login screen ei thakbe */
-      }
-      setReady(true);
+      } catch {}
+      if (!dead) setReady(true);
     })();
+
+    // Token refresh / late session eleo state follow korbe (multi-tab safe)
+    const { data: sub } = sb.auth.onAuthStateChange((ev, session) => {
+      if (dead) return;
+      if (ev === "SIGNED_OUT") {
+        setUserEmail("");
+        setUserId("");
+        setRoleState("staff");
+        setShopId("");
+        setReady(true);
+        return;
+      }
+      if (session?.user) {
+        void applyProfile(session.user);
+      }
+    });
+    return () => {
+      dead = true;
+      try {
+        sub.subscription.unsubscribe();
+      } catch {}
+    };
   }, []);
 
   const login = async (email: string, password: string): Promise<boolean> => {
@@ -145,11 +192,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setShopId("");
   };
 
-  // remember-me OFF thakle tab bondhe logout
+  // remember OFF (explicit untick) thakle sudhu tab bondhe logout.
+  // Default/old-login (flag missing) = login thakbe — kokhono auto-logout na.
   useEffect(() => {
     const h = () => {
       try {
-        if (localStorage.getItem("remember_me") !== "1") getSupabase()?.auth.signOut();
+        if (localStorage.getItem("remember_me") === "0") getSupabase()?.auth.signOut();
       } catch {}
     };
     window.addEventListener("pagehide", h);
