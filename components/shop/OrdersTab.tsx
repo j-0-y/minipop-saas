@@ -77,10 +77,11 @@ function QuickReply() {
   }, [db.products, q]);
 
   const reply = (p: Product) => {
-    const lines = p.variants.map(
-      (v) => `• ${v.size} ${v.color || ""}: ${v.qty > 0 ? `✅ আছে (${v.qty} pcs)` : "❌ শেষ"}`.trim()
+    // customer-ke kokhono qty sankha dibo na — sudhu ache/nai + kon size
+    const lines = (p.variants || []).map(
+      (v) => `• ${(v.size + " " + (v.color || "")).trim()}: ${v.qty > 0 ? "✅ আছে" : "❌ শেষ"}`.trim()
     );
-    const avail = p.variants.some((v) => v.qty > 0);
+    const avail = (p.variants || []).some((v) => v.qty > 0);
     return `${avail ? `Ji apu, ${p.name} ✅ available ache` : `Sorry apu, ${p.name} ekhon stock out ❌`}\n${lines.join(
       "\n"
     )}\nদাম: ৳${p.sell}\nOrder korte apnar nam, address + phone number din 📩`;
@@ -120,6 +121,27 @@ function QuickReply() {
 
 /* ---------------- Order modal (create + edit) ---------------- */
 interface DraftItem extends OrderItem {}
+
+// Added item-er unit price inline edit (khali/revert-safe)
+function ItemPriceInput({ value, onCommit }: { value: number; onCommit: (n: number) => void }) {
+  const [txt, setTxt] = useState(String(value));
+  return (
+    <input
+      type="text"
+      inputMode="numeric"
+      pattern="[0-9]*"
+      title="দাম বদলান"
+      className="w-[84px] flex-none rounded-lg border border-pink-200 p-1 text-center"
+      value={txt}
+      onChange={(e) => setTxt(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+      onBlur={() => {
+        const n = parseInt(txt) || 0;
+        if (n > 0) onCommit(n);
+        else setTxt(String(value));
+      }}
+    />
+  );
+}
 
 // খসড়া: create incomplete thakle (back/modal-close/reload) sob fire asbe
 const DRAFT_KEY = "order_draft_v1";
@@ -789,8 +811,12 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
                 <div key={i} className="mt-1.5 flex items-center gap-1.5 rounded-[10px] bg-white p-2 text-[13px]">
                   <ProductImg src={ip?.img} size={40} />
                   <span className="min-w-0 flex-1">
-                    {t.productName} [{t.variantLabel}] x {t.qty} = ৳{t.qty * t.price}
+                    {t.productName} [{t.variantLabel}] x {t.qty} = ৳
                   </span>
+                  <ItemPriceInput
+                    value={t.price}
+                    onCommit={(n) => setItems((rs) => rs.map((x, j) => (j === i ? { ...x, price: n } : x)))}
+                  />
                   <button onClick={() => removeItem(i)}>✕</button>
                 </div>
               );
