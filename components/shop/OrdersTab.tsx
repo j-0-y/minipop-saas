@@ -149,6 +149,13 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
   const [cname, setCname] = useState("");
   const [cbuy, setCbuy] = useState("");
   const [csell, setCsell] = useState("");
+  // chobi-soho picker (native select-e chobi dekhano jay na)
+  const [pOpen, setPOpen] = useState(false);
+  const [pSearch, setPSearch] = useState("");
+  const pickList = useMemo(() => {
+    const s = pSearch.trim().toLowerCase();
+    return activeProducts.filter((p) => !s || (p.name + " " + p.code).toLowerCase().includes(s));
+  }, [activeProducts, pSearch]);
 
   const prod = db.products.find((p) => p.id === pid);
   const ship = { ...DEFAULT_SHIP, ...(db.settings?.ship || {}) };
@@ -518,16 +525,92 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         />
         <div className="rounded-xl bg-pink-50 p-2">
           <h3 className="text-sm font-bold">কোন ড্রেস নিল?</h3>
-          <select className={inputCls} value={pid} onChange={(e) => { setPid(e.target.value); setVid(""); }}>
-            <option value={CUSTOM_PID}>➕ অন্যান্য (স্টকে নাই)</option>
-            {activeProducts.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          {activeProducts.length === 0 && (
-            <small className="text-red-600">সব ডিজাইন বন্ধ আছে — স্টক ট্যাবে চালু করুন।</small>
+          <button
+            type="button"
+            className={`${inputCls} flex items-center gap-2 text-left`}
+            onClick={() => {
+              setPSearch("");
+              setPOpen(true);
+            }}
+          >
+            {pid === CUSTOM_PID ? (
+              <span className="font-bold">➕ অন্যান্য (স্টকে নাই)</span>
+            ) : prod ? (
+              <>
+                <ProductImg src={prod.img} size={44} />
+                <span className="min-w-0">
+                  <b className="block truncate">{prod.name}</b>
+                  <small className="text-gray-500">
+                    মোট {(prod.variants || []).reduce((a, v) => a + (v.qty || 0), 0)} pcs • ৳{prod.sell} (বদলাতে চাপুন)
+                  </small>
+                </span>
+              </>
+            ) : (
+              <span className="text-gray-400">ড্রেস বাছুন... (ছবি দেখে)</span>
+            )}
+          </button>
+          {pOpen && (
+            <div
+              className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center"
+              onClick={() => setPOpen(false)}
+            >
+              <div
+                className="max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-t-[18px] bg-white p-4 pb-8 sm:rounded-[18px]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <h2 className="text-lg font-extrabold">🧾 ড্রেস বাছুন</h2>
+                  <button onClick={() => setPOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-100">
+                    ✕
+                  </button>
+                </div>
+                <input
+                  className={inputCls}
+                  placeholder="🔎 খুঁজুন: নাম / কোড..."
+                  value={pSearch}
+                  onChange={(e) => setPSearch(e.target.value)}
+                />
+                <button
+                  className="mt-1 w-full rounded-[10px] bg-yellow-50 p-2.5 text-left text-[15px] font-bold active:scale-[0.99]"
+                  onClick={() => {
+                    setPid(CUSTOM_PID);
+                    setVid("");
+                    setPOpen(false);
+                  }}
+                >
+                  ➕ অন্যান্য (স্টকে নাই)
+                </button>
+                {pickList.map((p) => {
+                  const t = (p.variants || []).reduce((a, v) => a + (v.qty || 0), 0);
+                  return (
+                    <button
+                      key={p.id}
+                      className={`mt-1.5 flex w-full items-center gap-2 rounded-[10px] p-2 text-left active:scale-[0.99] ${
+                        p.id === pid ? "bg-pink-100 ring-2 ring-brand" : "bg-pink-50"
+                      }`}
+                      onClick={() => {
+                        setPid(p.id);
+                        setVid("");
+                        setPOpen(false);
+                      }}
+                    >
+                      <ProductImg src={p.img} size={52} />
+                      <span className="min-w-0 flex-1">
+                        <b className="block truncate">{p.name}</b>
+                        <small className="text-gray-500">
+                          {p.code} • মোট {t} pcs • ৳{p.sell} {t <= (p.low || 0) ? "⚠️" : ""}
+                        </small>
+                      </span>
+                      {p.id === pid && <span>✅</span>}
+                    </button>
+                  );
+                })}
+                {pickList.length === 0 && <p className="py-4 text-center text-sm text-gray-400">কিছু পাওয়া যায়নি</p>}
+                {activeProducts.length === 0 && (
+                  <small className="text-red-600">সব ডিজাইন বন্ধ আছে — স্টক ট্যাবে চালু করুন।</small>
+                )}
+              </div>
+            </div>
           )}
           {pid === CUSTOM_PID ? (
             <div className="rounded-[10px] bg-yellow-50 p-2">
