@@ -121,31 +121,83 @@ function QuickReply() {
 /* ---------------- Order modal (create + edit) ---------------- */
 interface DraftItem extends OrderItem {}
 
+// খসড়া: create incomplete thakle (back/modal-close/reload) sob fire asbe
+const DRAFT_KEY = "order_draft_v1";
+const CUSTOM_PID = "__custom__";
+interface DraftState {
+  ts: number;
+  name: string;
+  phone: string;
+  addr: string;
+  pay: string;
+  stead: string;
+  note: string;
+  zone: Zone;
+  zoneTouched: boolean;
+  items: DraftItem[];
+  cod: string;
+  codManual: boolean;
+  autoSend: boolean;
+  pid: string;
+  vid: string;
+  qty: string;
+}
+function loadDraft(): DraftState | null {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Partial<DraftState>;
+    if (!d || typeof d !== "object") return null;
+    if (Date.now() - (+d.ts! || 0) > 7 * 864e5) return null; // 7 diner purano khosra bad
+    if (!Array.isArray(d.items)) d.items = [];
+    return d as DraftState;
+  } catch {
+    return null;
+  }
+}
+
 function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () => void }) {
   const { db, mutateAndSync, notify } = useShop();
-  const [name, setName] = useState(editing?.customer || "");
-  const [phone, setPhone] = useState(editing?.phone || "");
-  const [addr, setAddr] = useState(editing?.address || "");
-  const [pay, setPay] = useState(editing?.payment || "COD");
-  const [stead, setStead] = useState(editing?.steadfastId || "");
-  const [note, setNote] = useState(editing?.note || "");
-  const [zone, setZone] = useState<Zone>((editing?.zone as Zone) || "outside");
-  const [zoneTouched, setZoneTouched] = useState(!!editing);
-  const [items, setItems] = useState<DraftItem[]>(
-    editing ? JSON.parse(JSON.stringify(editing.items || [])) : []
+  // notun order hole ager khosra (thakle) firiye ano
+  const [draft] = useState<DraftState | null>(() => (!editing ? loadDraft() : null));
+  const [restored] = useState(
+    () =>
+      !!draft &&
+      !!(draft.name || draft.phone || draft.addr || draft.note || draft.stead || draft.cod || (draft.items || []).length)
   );
-  const [cod, setCod] = useState(editing ? String(codOf(editing)) : "");
-  const [codManual, setCodManual] = useState(!!editing);
-  const [autoSend, setAutoSend] = useState(!editing);
+  const [name, setName] = useState(editing?.customer || draft?.name || "");
+  const [phone, setPhone] = useState(editing?.phone || draft?.phone || "");
+  const [addr, setAddr] = useState(editing?.address || draft?.addr || "");
+  const [pay, setPay] = useState(
+    editing?.payment ||
+      (["COD", "bKash", "Nagad", "Rocket", "Bank", "Advance+DUE"].includes(draft?.pay || "") ? draft!.pay : "COD")
+  );
+  const [stead, setStead] = useState(editing?.steadfastId || draft?.stead || "");
+  const [note, setNote] = useState(editing?.note || draft?.note || "");
+  const [zone, setZone] = useState<Zone>(
+    (editing?.zone as Zone) || (["inside", "sub", "outside"].includes(draft?.zone || "") ? (draft!.zone as Zone) : "outside")
+  );
+  const [zoneTouched, setZoneTouched] = useState(!!editing || !!draft?.zoneTouched);
+  const [items, setItems] = useState<DraftItem[]>(() => {
+    if (editing) return JSON.parse(JSON.stringify(editing.items || []));
+    // muche-jawa product-er item bad dao, bakita firao
+    return (draft?.items || []).filter(
+      (t) => !!t && (t.productId === CUSTOM_PID || db.products.some((p) => p.id === t.productId))
+    );
+  });
+  const [cod, setCod] = useState(editing ? String(codOf(editing)) : draft?.cod || "");
+  const [codManual, setCodManual] = useState(!!editing || !!draft?.codManual);
+  const [autoSend, setAutoSend] = useState(editing ? false : draft ? !!draft.autoSend : true);
   const [busy, setBusy] = useState(false);
   const activeProducts = useMemo(() => (db.products || []).filter(isActive), [db.products]);
-  const [pid, setPid] = useState(
-    () => db.products.find(isActive)?.id || db.products[0]?.id || ""
-  );
-  const [vid, setVid] = useState("");
-  const [qty, setQty] = useState("1");
+  const [pid, setPid] = useState(() => {
+    if (draft?.pid === CUSTOM_PID) return CUSTOM_PID;
+    if (draft?.pid && db.products.some((p) => p.id === draft.pid)) return draft.pid;
+    return db.products.find(isActive)?.id || db.products[0]?.id || "";
+  });
+  const [vid, setVid] = useState(draft?.vid || "");
+  const [qty, setQty] = useState(draft?.qty || "1");
   // স্টকের বাইরের মাল (অন্যান্য): নাম+কেনা+বিক্রি দিলেই profit ধরে
-  const CUSTOM_PID = "__custom__";
   const [cname, setCname] = useState("");
   const [cbuy, setCbuy] = useState("");
   const [csell, setCsell] = useState("");
@@ -170,6 +222,24 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
     if (!codManual && items.length > 0) setCod(String(total + fee));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [total, fee, items.length, codManual]);
+
+  // খসড়া auto-save: type korlei jome (back/modal-close/reload safe). Edit-e na.
+  useEffect(() => {
+    if (editing) return;
+    try {
+      const has =
+        name.trim() || phone.trim() || addr.trim() || note.trim() || stead.trim() || cod.trim() || items.length > 0;
+      if (!has) {
+        localStorage.removeItem(DRAFT_KEY);
+        return;
+      }
+      localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ ts: Date.now(), name, phone, addr, pay, stead, note, zone, zoneTouched, items, cod, codManual, autoSend, pid, vid, qty })
+      );
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing, name, phone, addr, pay, stead, note, zone, zoneTouched, items, cod, codManual, autoSend, pid, vid, qty]);
 
   const addItem = () => {
     const n = parseInt(qty) || 1;
@@ -226,6 +296,31 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
   };
 
   const removeItem = (i: number) => setItems((rs) => rs.filter((_, j) => j !== i));
+
+  const clearForm = () => {
+    if (!confirm("ফর্ম খালি করবেন? (খসড়াও মুছে যাবে)")) return;
+    setName("");
+    setPhone("");
+    setAddr("");
+    setPay("COD");
+    setStead("");
+    setNote("");
+    setZone("outside");
+    setZoneTouched(false);
+    setItems([]);
+    setCod("");
+    setCodManual(false);
+    setAutoSend(true);
+    setPid(db.products.find(isActive)?.id || db.products[0]?.id || "");
+    setVid("");
+    setQty("1");
+    setCname("");
+    setCbuy("");
+    setCsell("");
+    try {
+      localStorage.removeItem(DRAFT_KEY);
+    } catch {}
+  };
 
   const onAddr = (v: string) => {
     setAddr(v);
@@ -374,6 +469,9 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             text: `🧾 অর্ডার ${id}: ${name.trim()} — ${items.length} আইটেম, ৳${total}`,
           });
         });
+        try {
+          localStorage.removeItem(DRAFT_KEY); // order complete — khosra ar lagbe na
+        } catch {}
         onClose();
         if (autoSend && !stead.trim()) {
           const r = await createParcel({ ...order, note });
@@ -423,6 +521,18 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
           <p className="mb-2 rounded-lg bg-yellow-50 p-2 text-xs text-yellow-800">
             ⚠️ Parcel পাঠানো হয়ে গেছে (CID: {editing.steadfastId}) — এখানে বদলালে Steadfast dashboard থেকেও বদলে নিন।
           </p>
+        )}
+        {!editing && (
+          <div className="mb-2 flex items-center justify-between gap-2">
+            {restored ? (
+              <small className="font-bold text-green-700">💾 আগের খসড়া ফিরিয়ে আনা হয়েছে</small>
+            ) : (
+              <span />
+            )}
+            <button className="text-xs text-gray-400 underline" onClick={clearForm}>
+              ↺ ফর্ম খালি করুন
+            </button>
+          </div>
         )}
         <input
           className={inputCls}
