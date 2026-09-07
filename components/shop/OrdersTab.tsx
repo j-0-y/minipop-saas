@@ -144,6 +144,11 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
   );
   const [vid, setVid] = useState("");
   const [qty, setQty] = useState("1");
+  // স্টকের বাইরের মাল (অন্যান্য): নাম+কেনা+বিক্রি দিলেই profit ধরে
+  const CUSTOM_PID = "__custom__";
+  const [cname, setCname] = useState("");
+  const [cbuy, setCbuy] = useState("");
+  const [csell, setCsell] = useState("");
 
   const prod = db.products.find((p) => p.id === pid);
   const ship = { ...DEFAULT_SHIP, ...(db.settings?.ship || {}) };
@@ -160,9 +165,37 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
   }, [total, fee, items.length, codManual]);
 
   const addItem = () => {
+    const n = parseInt(qty) || 1;
+    // স্টকের বাইরের মাল — stock check নাই, কেনা+বিক্রি দিলেই profit ধরবে
+    if (pid === CUSTOM_PID) {
+      if (!cname.trim()) {
+        alert("প্রোডাক্টের নাম দিন");
+        return;
+      }
+      const sp = parseInt(csell) || 0;
+      if (!(sp > 0)) {
+        alert("বিক্রি দাম দিন");
+        return;
+      }
+      setItems((rs) => [
+        ...rs,
+        {
+          productId: CUSTOM_PID,
+          variantId: `c${Date.now().toString(36)}`,
+          productName: cname.trim().slice(0, 60),
+          variantLabel: "বাইরে",
+          qty: n,
+          price: sp,
+          buy: parseInt(cbuy) || 0,
+        },
+      ]);
+      setCname("");
+      setCbuy("");
+      setCsell("");
+      return;
+    }
     const p = db.products.find((x) => x.id === pid);
     const v = p?.variants.find((x) => x.id === (vid || p?.variants[0]?.id || ""));
-    const n = parseInt(qty) || 1;
     if (!p || !v) {
       alert("Dress select korun");
       return;
@@ -222,6 +255,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         let ok = true;
         let msg = "";
         for (const t of items) {
+          if (t.productId === CUSTOM_PID) continue; // বাইরের মাল — stock check নাই
           const p = db.products.find((x) => x.id === t.productId);
           const v = p?.variants.find((x) => x.id === t.variantId);
           const back = orig
@@ -458,7 +492,8 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
               if (p.address) onAddr(p.address);
               else onAddr(t.trim().slice(0, 250));
               if (p.phone && !phone.trim()) setPhone(p.phone);
-              if (p.name && !name.trim()) setName(p.name);
+              // block paste hole (multi-line) name-o boshao; single word hole na
+              if (p.multi && p.name && !name.trim()) setName(p.name);
             }
           }}
         />
@@ -488,6 +523,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
         <div className="rounded-xl bg-pink-50 p-2">
           <h3 className="text-sm font-bold">কোন ড্রেস নিল?</h3>
           <select className={inputCls} value={pid} onChange={(e) => { setPid(e.target.value); setVid(""); }}>
+            <option value={CUSTOM_PID}>➕ অন্যান্য (স্টকে নাই)</option>
             {activeProducts.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -497,17 +533,51 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
           {activeProducts.length === 0 && (
             <small className="text-red-600">সব ডিজাইন বন্ধ আছে — স্টক ট্যাবে চালু করুন।</small>
           )}
-          <select className={inputCls} value={vid} onChange={(e) => setVid(e.target.value)}>
-            {(prod?.variants || []).map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.size} {v.color} ({v.qty} pcs)
-              </option>
-            ))}
-          </select>
-          {prod && (
-            <div className="my-1 text-sm text-gray-500">
-              <b>{prod.name}</b> — মোট {(prod.variants || []).reduce((a, v) => a + (v.qty || 0), 0)} pcs • ৳{prod.sell}
+          {pid === CUSTOM_PID ? (
+            <div className="rounded-[10px] bg-yellow-50 p-2">
+              <small className="text-xs font-bold">✍️ বাইরের মালের নাম + দাম (profit auto ধরবে)</small>
+              <input
+                className={inputCls}
+                placeholder="প্রোডাক্টের নাম * যেমন: বেবি পাঞ্জাবি"
+                value={cname}
+                onChange={(e) => setCname(e.target.value)}
+              />
+              <div className="flex gap-2">
+                <input
+                  className={inputCls}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  placeholder="কেনা দাম ৳"
+                  value={cbuy}
+                  onChange={(e) => setCbuy(e.target.value.replace(/[^0-9]/g, ""))}
+                />
+                <input
+                  className={inputCls}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  placeholder="বিক্রি দাম ৳ *"
+                  value={csell}
+                  onChange={(e) => setCsell(e.target.value.replace(/[^0-9]/g, ""))}
+                />
+              </div>
             </div>
+          ) : (
+            <>
+              <select className={inputCls} value={vid} onChange={(e) => setVid(e.target.value)}>
+                {(prod?.variants || []).map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.size} {v.color} ({v.qty} pcs)
+                  </option>
+                ))}
+              </select>
+              {prod && (
+                <div className="my-1 text-sm text-gray-500">
+                  <b>{prod.name}</b> — মোট {(prod.variants || []).reduce((a, v) => a + (v.qty || 0), 0)} pcs • ৳{prod.sell}
+                </div>
+              )}
+            </>
           )}
           <div className="flex gap-2">
             <input
