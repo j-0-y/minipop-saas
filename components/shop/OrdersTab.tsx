@@ -673,12 +673,18 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             </Btn>
           </div>
           <div>
-            {items.map((t, i) => (
-              <div key={i} className="mt-1.5 rounded-[10px] bg-white p-2 text-[13px]">
-                {t.productName} [{t.variantLabel}] x {t.qty} = ৳{t.qty * t.price}{" "}
-                <button onClick={() => removeItem(i)}>✕</button>
-              </div>
-            ))}
+            {items.map((t, i) => {
+              const ip = db.products.find((x) => x.id === t.productId);
+              return (
+                <div key={i} className="mt-1.5 flex items-center gap-1.5 rounded-[10px] bg-white p-2 text-[13px]">
+                  <ProductImg src={ip?.img} size={40} />
+                  <span className="min-w-0 flex-1">
+                    {t.productName} [{t.variantLabel}] x {t.qty} = ৳{t.qty * t.price}
+                  </span>
+                  <button onClick={() => removeItem(i)}>✕</button>
+                </div>
+              );
+            })}
             {items.length === 0 && <small className="text-gray-400">এখনো কিছু যোগ হয়নি</small>}
           </div>
           <div className="mt-1 text-xs text-gray-500">
