@@ -27,7 +27,10 @@ export function getSupabase(): SupabaseClient | null {
       client = null;
       return null;
     }
-    client = createClient(url, key);
+    // 30-din login: session browser-e save + token auto-refresh (explicit chara kokhono off na)
+    client = createClient(url, key, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+    });
     return client;
   } catch {
     client = null;
