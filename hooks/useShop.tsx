@@ -27,6 +27,9 @@ function seed(): ShopData {
     ads: [],
     notifs: [],
     settings: {},
+    salesDay: null,
+    salesDays: [],
+    monthAds: [],
   };
 }
 
@@ -38,6 +41,9 @@ function normalize(d: Partial<ShopData>): ShopData {
     ads: d.ads || [],
     notifs: (d.notifs || []).slice(0, 60),
     settings: d.settings || {},
+    salesDay: d.salesDay ?? null,
+    salesDays: (d.salesDays || []).slice(0, 365),
+    monthAds: d.monthAds || [],
   };
 }
 
@@ -108,6 +114,9 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           ads: d.ads,
           notifs: (d.notifs || []).slice(0, 60),
           settings: d.settings || {},
+          salesDay: d.salesDay ?? null,
+          salesDays: (d.salesDays || []).slice(0, 365),
+          monthAds: d.monthAds || [],
         },
         updated_at: lastPush.current,
         by_whom: "📱app",
