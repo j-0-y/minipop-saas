@@ -141,6 +141,7 @@ copy jonno). Choto/manual paste ager motoi chole.
 Card: status dropdown, COD edit (positive only), CID manual (khali thakle),
 Live Track, Steadfast-e pathan, return-request (CID thakle), edit (owner),
 reply-copy, delete (owner, durable). **Default filter: ⏳ বাকি (Pending/Packed/Shipped) + আজ।** Status chips (count soho) + date chips (আজ/গতকাল/নির্দিষ্ট তারিখ/সব) + search (customer/phone/CID/tracking) + ✕ Clear. Filter-e kichu na mille clear offer.
+**Date rule:** khola order = create-date; Delivered/Cancelled/Returned = status-change date (`statusTs`, sob status-change path-e set hoy) — tai aj delivered hole gotokaler order "আজ"-teo dekhabe.
 
 ---
 
