@@ -1,117 +1,110 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useShop } from "@/hooks/useShop";
-import { codOf, buyOf, uid, todayBn } from "@/lib/utils";
-import { Btn, Card, Stat, Empty, inputCls } from "@/components/ui";
+import { buyOf, codOf, uid, todayBn } from "@/lib/utils";
+import type { MonthAd, Order, Product } from "@/lib/types";
+import { Btn, Card, Empty, Stat, inputCls } from "@/components/ui";
 
 type Range = "day" | "week" | "month" | "all";
-const CHS = ["Facebook Boost", "FB Ad Manager", "TikTok Boost", "Page Admin/Moderator", "অন্যান্য"];
+type Sub = "day" | "monthly" | "old";
+
+/* ---------- shared ---------- */
+const GOOD = (o: Order) => !!o && o.status !== "Cancelled" && o.status !== "Returned";
+const ots = (o: Order) => +(o.ts || 0);
+
+function dayTotals(orders: Order[], products: Product[]) {
+  let ordersN = 0,
+    sales = 0,
+    cogs = 0,
+    delivery = 0;
+  for (const o of orders) {
+    ordersN++;
+    sales += Math.max(0, codOf(o));
+    delivery += (o.charge != null ? o.charge : o.dcost) || 0;
+    for (const it of o.items || []) cogs += buyOf(it, products) * (+it.qty || 0);
+  }
+  return { orders: ordersN, sales, cogs, delivery, profit: sales - cogs - delivery };
+}
+
+/** order kon day-te: [start, end). Cancel/Return bad. */
+const inDay = (o: Order, start: number, end: number) => GOOD(o) && ots(o) >= start && ots(o) < end;
+
+const fmtDT = (ts?: number) =>
+  !ts ? "শুরু থেকে" : new Date(ts).toLocaleString("bn-BD", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+const monthKeyOf = (ts: number) => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+};
+const curMonthKey = () => monthKeyOf(Date.now());
+const monthLabel = (mk: string) => {
+  const [y, m] = mk.split("-").map(Number);
+  if (!y || !m) return mk;
+  return new Date(y, m - 1, 1).toLocaleDateString("bn-BD", { month: "long", year: "numeric" });
+};
 
 export default function ReportsTab() {
-  const { db, mutateAndSync } = useShop();
-  const [range, setRange] = useState<Range>("day");
-  const [ch, setCh] = useState(CHS[0]);
-  const [amt, setAmt] = useState("");
-  const [dt, setDt] = useState("");
-  const [cur, setCur] = useState<"USD" | "BDT">("USD");
-  const [editId, setEditId] = useState<string | null>(null);
+  const { db, mutateAndSync, notify } = useShop();
+  const [sub, setSub] = useState<Sub>("day");
 
-  // 1 dollar = koto taka (settings-e save thake, jekono somoy bodlano jay)
-  const fxRate = db.settings?.fxRate && db.settings.fxRate > 0 ? db.settings.fxRate : 130;
-
-  const cutoff = () => {
-    const n = Date.now();
-    if (range === "day") {
-      const d = new Date();
-      d.setHours(0, 0, 0, 0);
-      return d.getTime();
-    }
-    if (range === "week") return n - 7 * 864e5;
-    if (range === "month") return n - 30 * 864e5;
-    return 0;
-  };
-  // ts string/number jai hok — number-e convert kore compare (purano device er data safe)
-  const inR = (ts?: number | string) => {
-    if (range === "all") return true;
-    const t = +(ts || 0);
-    return !!t && t >= cutoff();
-  };
-
-  const list = db.orders.filter(
-    (o) => o && o.status !== "Cancelled" && o.status !== "Returned" && (range === "all" ? true : !!o.ts) && inR(o.ts)
+  /* ---------- Sales Day close ---------- */
+  const dayStart = db.salesDay?.start ?? 0;
+  const openRows = useMemo(
+    () => (db.orders || []).filter((o) => inDay(o, dayStart, Date.now())),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [db.orders, db.salesDay?.start]
   );
-  let rev = 0,
-    cogs = 0,
-    chg = 0;
-  const byDay: Record<string, { n: number; t: number }> = {};
-  list.forEach((o) => {
-    // বিক্রি = COD (customer ja dey / Steadfast ja tole) — cash-correct
-    rev += Math.max(0, codOf(o));
-    chg += (o.charge != null ? o.charge : o.dcost) || 0;
-    (o.items || []).forEach((it) => {
-      cogs += buyOf(it, db.products) * (it.qty || 0);
-    });
-    const k = o.ts ? new Date(o.ts).toLocaleDateString("bn-BD") : o.date || "?";
-    byDay[k] = byDay[k] || { n: 0, t: 0 };
-    byDay[k].n++;
-    byDay[k].t += codOf(o);
-  });
-  const ads = (db.ads || []).filter((a) => inR(a.ts));
-  const adSum = ads.reduce((s, a) => s + (+a.amount || 0), 0);
-  const pf = rev - cogs - chg - adSum;
+  const openSum = useMemo(() => dayTotals(openRows, db.products || []), [openRows, db.products]);
 
-  const saveAd = async () => {
-    const v = parseFloat(amt) || 0;
-    if (!(v > 0)) {
-      alert(cur === "USD" ? "ডলার কত লিখুন (যেমন 3.31)" : "টাকার পরিমাণ দিন");
+  const dayNo = useMemo(() => {
+    const asc = [...(db.salesDays || [])].sort((a, b) => a.end - b.end);
+    const m = new Map<string, number>();
+    asc.forEach((d, i) => m.set(d.id, i + 1));
+    return m;
+  }, [db.salesDays]);
+
+  const closeDay = async () => {
+    const start = db.salesDay?.start ?? 0;
+    const now = Date.now();
+    const preview = dayTotals((db.orders || []).filter((o) => inDay(o, start, now)), db.products || []);
+    if (
+      !confirm(
+        `🌅 Sales Day close করবেন?\n\n${fmtDT(start)} → ${fmtDT(now)}\n🧾 অর্ডার: ${preview.orders}\n💰 বিক্রি: ৳${preview.sales}\n📦 লাভ (ad ছাড়া): ৳${preview.profit}\n\nসাথে সাথে নতুন দিন খুলবে।`
+      )
+    )
       return;
-    }
-    const dv = dt || new Date().toISOString().slice(0, 10);
-    const ts = new Date(dv + "T12:00:00").getTime();
-    if (!ts) {
-      alert("তারিখ ঠিক নেই");
-      return;
-    }
-    // Dollar hole ekhonkar rate-e taka baniye FREEZE (pore rate bodlale purano hisab bodlabe na)
-    const bdt = cur === "USD" ? Math.round(v * fxRate * 100) / 100 : Math.round(v * 100) / 100;
-    const autoLabel =
-      cur === "USD"
-        ? `$${v} × ৳${fxRate} (${new Date(ts).toLocaleDateString("bn-BD")})`
-        : new Date(ts).toLocaleDateString("bn-BD");
     await mutateAndSync((d) => {
-      if (editId) {
-        const a = d.ads.find((x) => x.id === editId);
-        if (a) {
-          a.ch = ch;
-          a.amount = bdt;
-          a.ts = ts;
-          a.label = autoLabel;
-          if (cur === "USD") {
-            a.usd = v;
-            a.rate = fxRate;
-          } else {
-            delete a.usd;
-            delete a.rate;
-          }
-        }
-        d.moves.unshift({ id: uid(), date: todayBn(), text: `✏️ এড খরচ এডিট: ${ch} ৳${bdt}` });
-      } else {
-        d.ads.unshift({
-          id: uid(),
-          ts,
-          label: autoLabel,
-          ch,
-          amount: bdt,
-          ...(cur === "USD" ? { usd: v, rate: fxRate } : {}),
-        });
-        d.moves.unshift({ id: uid(), date: todayBn(), text: `📢 এড খরচ: ${ch} ৳${bdt}` });
-      }
+      const end = Date.now();
+      const rows = (d.orders || []).filter((o) => inDay(o, start, end));
+      const t = dayTotals(rows, d.products || []);
+      d.salesDays = d.salesDays || [];
+      d.salesDays.unshift({
+        id: uid(),
+        start,
+        end,
+        orders: t.orders,
+        sales: t.sales,
+        cogs: t.cogs,
+        delivery: t.delivery,
+        profit: t.profit,
+      });
+      d.salesDay = { start: end };
+      d.moves.unshift({
+        id: uid(),
+        date: todayBn(),
+        text: `🌅 Sales Day close: ${t.orders}টা অর্ডার, ৳${t.sales} (লাভ ৳${t.profit})`,
+      });
     });
-    setEditId(null);
-    setAmt("");
-    alert(editId ? "✅ আপডেট হয়েছে!" : `✅ এড খরচ যোগ হয়েছে (৳${bdt})`);
+    notify("🌅 Sales Day close ✅", "নতুন দিন খুলেছে 🎉");
+    alert("✅ Close হয়েছে! নতুন Sales Day খুলে গেছে 🎉");
   };
+
+  /* ---------- Monthly (ad USD + report) ---------- */
+  const [mon, setMon] = useState(curMonthKey());
+  const [mUsd, setMUsd] = useState("");
+  const fxRate = db.settings?.fxRate && db.settings.fxRate > 0 ? db.settings.fxRate : 130;
+  const monthAd: MonthAd | undefined = (db.monthAds || []).find((m) => m.month === mon);
 
   const changeRate = async () => {
     const v = prompt("১ ডলার = কত টাকা?", String(fxRate));
@@ -128,143 +121,311 @@ export default function ReportsTab() {
     alert(`✅ রেট সেভ: ৳${n}/$ (নতুন এন্ট্রিতে লাগবে, পুরানোটা বদলাবে না)`);
   };
 
-  const startEdit = (id: string) => {
-    const a = db.ads.find((x) => x.id === id);
-    if (!a) return;
-    setEditId(id);
-    setCh(a.ch);
-    setAmt(a.usd != null ? String(a.usd) : String(a.amount));
-    setCur(a.usd != null ? "USD" : "BDT");
-    try {
-      setDt(new Date(a.ts).toISOString().slice(0, 10));
-    } catch {}
-    window.scrollTo(0, 0);
+  const saveMonthAd = async () => {
+    const usd = parseFloat(mUsd) || 0;
+    if (!(usd > 0)) {
+      alert("USD কত? (যেমন 500)");
+      return;
+    }
+    const bdt = Math.round(usd * fxRate * 100) / 100;
+    await mutateAndSync((d) => {
+      d.monthAds = d.monthAds || [];
+      const ex = d.monthAds.find((m) => m.month === mon);
+      if (ex) {
+        ex.usd = usd;
+        ex.rate = fxRate;
+        ex.bdt = bdt;
+        ex.ts = Date.now();
+      } else {
+        d.monthAds.unshift({ id: uid(), month: mon, usd, rate: fxRate, bdt, ts: Date.now() });
+      }
+      d.moves.unshift({ id: uid(), date: todayBn(), text: `📢 মাসিক এড: ${mon} $${usd} (৳${bdt})` });
+    });
+    setMUsd("");
+    alert(`✅ ${monthLabel(mon)}: $${usd} = ৳${bdt}`);
   };
 
-  const delAd = async (id: string) => {
-    if (!confirm("এড খরচ মুছবেন?")) return;
+  const delMonthAd = async (month: string) => {
+    if (!confirm(`${monthLabel(month)} এর এড মুছবেন?`)) return;
     await mutateAndSync((d) => {
-      d.ads = d.ads.filter((a) => a.id !== id);
+      d.monthAds = (d.monthAds || []).filter((m) => m.month !== month);
     });
   };
 
-  // Ad tarikh sob device e ek rokom dekhao (locale jhamela-mukto DD/MM/YYYY)
-  const adLabel = (a: { ts?: number; label?: string }) => {
-    const t = +(a.ts || 0);
-    if (t) {
-      const d = new Date(t);
-      if (!isNaN(d.getTime())) {
-        const p = (n: number) => String(n).padStart(2, "0");
-        return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
-      }
+  const daysInMonth = useMemo(
+    () =>
+      [...(db.salesDays || [])]
+        .filter((d) => monthKeyOf(d.end) === mon)
+        .sort((a, b) => b.end - a.end),
+    [db.salesDays, mon]
+  );
+  const agg = useMemo(() => {
+    let orders = 0,
+      sales = 0,
+      cogs = 0,
+      delivery = 0,
+      profit = 0;
+    for (const d of daysInMonth) {
+      orders += d.orders;
+      sales += d.sales;
+      cogs += d.cogs;
+      delivery += d.delivery;
+      profit += d.profit;
     }
-    return a.label || "-";
+    return { orders, sales, cogs, delivery, profit };
+  }, [daysInMonth]);
+  const finalNet = agg.profit - (monthAd?.bdt || 0);
+  const openInMonth = dayStart ? monthKeyOf(dayStart) === mon : mon === curMonthKey();
+  const allMonthAds = useMemo(
+    () => [...(db.monthAds || [])].sort((a, b) => (a.month < b.month ? 1 : -1)),
+    [db.monthAds]
+  );
+
+  /* ---------- Old range report (jemne chilo temnei — sudhu ad entry UI gone) ---------- */
+  const [range, setRange] = useState<Range>("day");
+  const cutoff = () => {
+    const n = Date.now();
+    if (range === "day") {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      return d.getTime();
+    }
+    if (range === "week") return n - 7 * 864e5;
+    if (range === "month") return n - 30 * 864e5;
+    return 0;
   };
+  const inR = (ts?: number | string) => {
+    if (range === "all") return true;
+    const t = +(ts || 0);
+    return !!t && t >= cutoff();
+  };
+  const list = (db.orders || []).filter(
+    (o) => o && o.status !== "Cancelled" && o.status !== "Returned" && (range === "all" ? true : !!o.ts) && inR(o.ts)
+  );
+  let rev = 0,
+    cogs = 0,
+    chg = 0;
+  const byDay: Record<string, { n: number; t: number }> = {};
+  list.forEach((o) => {
+    rev += Math.max(0, codOf(o));
+    chg += (o.charge != null ? o.charge : o.dcost) || 0;
+    (o.items || []).forEach((it) => {
+      cogs += buyOf(it, db.products) * (it.qty || 0);
+    });
+    const k = o.ts ? new Date(o.ts).toLocaleDateString("bn-BD") : o.date || "?";
+    byDay[k] = byDay[k] || { n: 0, t: 0 };
+    byDay[k].n++;
+    byDay[k].t += codOf(o);
+  });
+  const ads = (db.ads || []).filter((a) => inR(a.ts));
+  const adSum = ads.reduce((s, a) => s + (+a.amount || 0), 0);
+  const pf = rev - cogs - chg - adSum;
 
   return (
     <div>
-      <Card>
-        <h3 className="font-bold">📊 লাভ-ক্ষতি রিপোর্ট</h3>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {(
-            [
-              ["day", "আজ"],
-              ["week", "৭ দিন"],
-              ["month", "৩০ দিন"],
-              ["all", "সব"],
-            ] as Array<[Range, string]>
-          ).map(([r, l]) => (
-            <Btn key={r} small color={range === r ? "pink" : "gray"} onClick={() => setRange(r)}>
-              {l}
-            </Btn>
-          ))}
-        </div>
-        <div className="mt-2 grid grid-cols-2 gap-2.5">
-          <Stat num={rev} label="বিক্রি (৳)" />
-          <Stat num={list.length} label="অর্ডার" />
-          <Stat num={cogs} label="কেনা খরচ (৳)" />
-          <Stat num={adSum} label="এড খরচ (৳)" />
-        </div>
-        <div
-          className="mt-2.5 rounded-2xl border-2 bg-white p-3.5 text-center"
-          style={{ borderColor: pf < 0 ? "#d32f2f" : "#2e7d32" }}
-        >
-          <div className="text-2xl font-extrabold" style={{ color: pf < 0 ? "#d32f2f" : "#2e7d32" }}>
-            {pf}
-          </div>
-          <div className="text-xs text-gray-500">নিট প্রফিট (৳) = বিক্রি − কেনা − ডেলিভারি − এড</div>
-        </div>
-        <small className="text-gray-400">
-          ডেলিভারি চার্জ: ৳{chg} (Steadfast থেকে আসলে ওইটাই) • Cancel/Return বাদ
-        </small>
-        {list.length === 0 && adSum > 0 && (
-          <div className="mt-2 rounded-xl bg-yellow-50 p-2 text-xs text-yellow-800">
-            💡 বিক্রি ০, কিন্তু ৳{adSum} এড খরচ আছে — তাই নিট {pf}। Entry ভুল হলে নিচে ✕ দিয়ে মুছুন।
-          </div>
-        )}
-        <div className="mt-2 text-[13px]">
-          {Object.keys(byDay).map((k) => (
-            <div key={k}>
-              • {k}: {byDay[k].n}টা অর্ডার = ৳{byDay[k].t}
-            </div>
-          ))}
-          {Object.keys(byDay).length === 0 && <Empty text="এই সময়ে বিক্রি নেই" />}
-        </div>
-      </Card>
-
-      <Card className="mt-3">
-        <h3 className="font-bold">📢 এড খরচ এন্ট্রি (প্রতিদিন)</h3>
-        <p className="text-xs text-gray-500">প্রতিদিন রাতে বসান, প্রফিট থেকে auto বাদ যাবে।</p>
-        <div className="mt-1 flex items-center gap-2 text-[13px]">
-          <span>
-            💲 রেট: <b>৳{fxRate}/$</b>
-          </span>
-          <button className="font-bold text-blue-700 underline" onClick={() => void changeRate()}>
-            বদলান
-          </button>
-        </div>
-        <div className="mt-1.5 flex gap-1.5">
-          {(["USD", "BDT"] as const).map((c) => (
-            <Btn key={c} small color={cur === c ? "pink" : "gray"} onClick={() => { setCur(c); setAmt(""); }} className="flex-1">
-              {c === "USD" ? "💵 ডলারে ($)" : "৳ টাকায়"}
-            </Btn>
-          ))}
-        </div>
-        <div className="flex gap-2">
-          <select className={inputCls} value={ch} onChange={(e) => setCh(e.target.value)}>
-            {CHS.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </select>
-          <input
-            className={inputCls}
-            type="number"
-            step="any"
-            placeholder={cur === "USD" ? "ডলার $ (যেমন 3.31)" : "টাকা ৳"}
-            value={amt}
-            onChange={(e) => setAmt(e.target.value)}
-          />
-        </div>
-        {cur === "USD" && (parseFloat(amt) || 0) > 0 && (
-          <p className="text-xs text-gray-500">
-            = ৳{Math.round((parseFloat(amt) || 0) * fxRate * 100) / 100} (প্রফিটে এটাই কাটবে)
-          </p>
-        )}
-        <input className={inputCls} type="date" value={dt} onChange={(e) => setDt(e.target.value)} />
-        <Btn color="orange" onClick={saveAd}>
-          {editId ? "💾 আপডেট করুন" : "➕ এড খরচ যোগ"}
+      <div className="flex gap-1.5">
+        <Btn small color={sub === "day" ? "pink" : "gray"} onClick={() => setSub("day")} className="flex-1">
+          🌅 Sales Day
         </Btn>
-        <div className="mt-2 text-[13px]">
-          {ads.slice(0, 30).map((a) => (
-            <div key={a.id} className="mt-1.5 rounded-[10px] bg-pink-50 p-2">
-              📢 {a.ch} — ৳{a.amount} <small className="text-gray-400">({adLabel(a)})</small>{" "}
-              <button onClick={() => startEdit(a.id)}>✏️</button>{" "}
-              <button onClick={() => void delAd(a.id)}>✕</button>
+        <Btn small color={sub === "monthly" ? "pink" : "gray"} onClick={() => setSub("monthly")} className="flex-1">
+          📅 Monthly
+        </Btn>
+        <Btn small color={sub === "old" ? "pink" : "gray"} onClick={() => setSub("old")} className="flex-1">
+          📊 হিসাব
+        </Btn>
+      </div>
+
+      {sub === "day" && (
+        <div className="mt-2">
+          <Card className="border-2 border-orange-200">
+            <h3 className="font-bold">🌅 চলতি Sales Day</h3>
+            <p className="text-sm text-gray-500">
+              শুরু: <b>{fmtDT(dayStart)}</b> → এখন পর্যন্ত
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl bg-pink-50 p-2.5">
+                <div className="text-xl font-extrabold">{openSum.orders}</div>
+                <div className="text-xs text-gray-500">অর্ডার</div>
+              </div>
+              <div className="rounded-xl bg-pink-50 p-2.5">
+                <div className="text-xl font-extrabold">৳{openSum.sales}</div>
+                <div className="text-xs text-gray-500">বিক্রি</div>
+              </div>
+              <div className="rounded-xl bg-pink-50 p-2.5">
+                <div className="text-xl font-extrabold">৳{openSum.profit}</div>
+                <div className="text-xs text-gray-500">লাভ (ad ছাড়া)</div>
+              </div>
             </div>
-          ))}
-          {ads.length === 0 && <Empty text="এই সময়ে এড খরচ নেই" />}
+            <div className="mt-2">
+              <Btn color="orange" onClick={() => void closeDay()}>
+                🌙 Close Sales Day
+              </Btn>
+            </div>
+            <p className="mt-1 text-xs text-gray-400">
+              চাপলেই এই মুহূর্তে close + summary save + নতুন দিন খুলবে। পরের অর্ডার নতুন দিনে।
+            </p>
+          </Card>
+
+          <Card className="mt-3">
+            <h3 className="font-bold">📜 বন্ধ দিনের হিস্ট্রি ({(db.salesDays || []).length}টা)</h3>
+            <div className="mt-1 max-h-[320px] overflow-auto text-[13px]">
+              {[...(db.salesDays || [])].map((d) => (
+                <div key={d.id} className="mt-1.5 rounded-[10px] bg-pink-50 p-2">
+                  <b>Day {dayNo.get(d.id) || "?"}:</b> {fmtDT(d.start)} → <b>{fmtDT(d.end)}</b>
+                  <br />
+                  <small className="text-gray-600">
+                    🧾 {d.orders}টা • 💰 ৳{d.sales} • 📦 লাভ ৳{d.profit} (কেনা ৳{d.cogs} + ডেলিভারি ৳{d.delivery})
+                  </small>
+                </div>
+              ))}
+              {(db.salesDays || []).length === 0 && <Empty text="এখনো কোনো দিন close হয়নি" />}
+            </div>
+          </Card>
         </div>
-      </Card>
+      )}
+
+      {sub === "monthly" && (
+        <div className="mt-2">
+          <Card>
+            <h3 className="font-bold">📅 মাস বাছুন</h3>
+            <input
+              className={inputCls}
+              type="month"
+              value={mon}
+              onChange={(e) => e.target.value && setMon(e.target.value)}
+            />
+            <h3 className="mt-2 font-bold">
+              💵 মাসিক এড খরচ (USD) — {monthLabel(mon)}
+            </h3>
+            <p className="text-xs text-gray-500">
+              💲 রেট: <b>৳{fxRate}/$</b>{" "}
+              <button className="font-bold text-blue-700 underline" onClick={() => void changeRate()}>
+                বদলান
+              </button>
+            </p>
+            <div className="flex gap-2">
+              <input
+                className={inputCls}
+                type="number"
+                step="any"
+                placeholder="যেমন 500"
+                value={mUsd}
+                onChange={(e) => setMUsd(e.target.value)}
+              />
+              <Btn small color="orange" onClick={() => void saveMonthAd()}>
+                {monthAd ? "💾 আপডেট" : "➕ সেভ"}
+              </Btn>
+            </div>
+            {monthAd && (
+              <p className="mt-1 text-sm">
+                ✅ ${monthAd.usd} × ৳{monthAd.rate} = <b>৳{monthAd.bdt}</b>{" "}
+                <button className="font-bold text-red-700" onClick={() => void delMonthAd(mon)}>
+                  ✕ মুছুন
+                </button>
+              </p>
+            )}
+            {allMonthAds.length > 0 && (
+              <div className="mt-1 text-xs text-gray-500">
+                {allMonthAds.map((m) => (
+                  <span key={m.month}>
+                    • <button className="underline" onClick={() => setMon(m.month)}>{monthLabel(m.month)}</button>: $
+                    {m.usd} (৳{m.bdt}){" "}
+                  </span>
+                ))}
+              </div>
+            )}
+          </Card>
+
+          <Card className="mt-3 border-2 border-green-200">
+            <h3 className="font-bold">
+              📊 {monthLabel(mon)} — রিপোর্ট ({daysInMonth.length}টা বন্ধ দিন)
+            </h3>
+            <div className="mt-2 grid grid-cols-2 gap-2.5">
+              <Stat num={agg.orders} label="মোট অর্ডার" />
+              <Stat num={`৳${agg.sales}`} label="মোট বিক্রি" />
+              <Stat num={`৳${agg.cogs}`} label="পণ্য খরচ (COGS)" />
+              <Stat num={`৳${agg.delivery}`} label="ডেলিভারি খরচ" />
+              <Stat num={`৳${agg.profit}`} label="লাভ (Ad ছাড়া)" />
+              <Stat num={`$${monthAd?.usd || 0}`} label="মাসিক এড (USD)" />
+              <Stat num={`৳${monthAd?.rate || fxRate}`} label="USD রেট" />
+              <Stat num={`৳${monthAd?.bdt || 0}`} label="মাসিক এড (৳)" />
+            </div>
+            <div
+              className="mt-2.5 rounded-2xl border-2 bg-white p-3.5 text-center"
+              style={{ borderColor: finalNet < 0 ? "#d32f2f" : "#2e7d32" }}
+            >
+              <div className="text-2xl font-extrabold" style={{ color: finalNet < 0 ? "#d32f2f" : "#2e7d32" }}>
+                ৳{finalNet}
+              </div>
+              <div className="text-xs text-gray-500">ফাইনাল নিট প্রফিট (Ad বাদে)</div>
+            </div>
+            {openInMonth && (
+              <p className="mt-1 text-xs text-gray-400">⏳ চলতি দিন এখনো খোলা — close হলে এই মাসে যোগ হবে।</p>
+            )}
+            <div className="mt-2 text-[13px]">
+              {daysInMonth.map((d) => (
+                <div key={d.id}>
+                  • Day {dayNo.get(d.id) || "?"} ({fmtDT(d.end)}): {d.orders}টা = ৳{d.sales} (লাভ ৳{d.profit})
+                </div>
+              ))}
+              {daysInMonth.length === 0 && <Empty text="এই মাসে বন্ধ দিন নেই" />}
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {sub === "old" && (
+        <div className="mt-2">
+          <Card>
+            <h3 className="font-bold">📊 লাভ-ক্ষতি রিপোর্ট</h3>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {(
+                [
+                  ["day", "আজ"],
+                  ["week", "৭ দিন"],
+                  ["month", "৩০ দিন"],
+                  ["all", "সব"],
+                ] as Array<[Range, string]>
+              ).map(([r, l]) => (
+                <Btn key={r} small color={range === r ? "pink" : "gray"} onClick={() => setRange(r)}>
+                  {l}
+                </Btn>
+              ))}
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2.5">
+              <Stat num={rev} label="বিক্রি (৳)" />
+              <Stat num={list.length} label="অর্ডার" />
+              <Stat num={cogs} label="কেনা খরচ (৳)" />
+              <Stat num={adSum} label="এড খরচ (৳)" />
+            </div>
+            <div
+              className="mt-2.5 rounded-2xl border-2 bg-white p-3.5 text-center"
+              style={{ borderColor: pf < 0 ? "#d32f2f" : "#2e7d32" }}
+            >
+              <div className="text-2xl font-extrabold" style={{ color: pf < 0 ? "#d32f2f" : "#2e7d32" }}>
+                {pf}
+              </div>
+              <div className="text-xs text-gray-500">নিট প্রফিট (৳) = বিক্রি − কেনা − ডেলিভারি − এড</div>
+            </div>
+            <small className="text-gray-400">
+              ডেলিভারি চার্জ: ৳{chg} (Steadfast থেকে আসলে ওইটাই) • Cancel/Return বাদ
+            </small>
+            {list.length === 0 && adSum > 0 && (
+              <div className="mt-2 rounded-xl bg-yellow-50 p-2 text-xs text-yellow-800">
+                💡 বিক্রি ০, কিন্তু ৳{adSum} এড খরচ আছে — তাই নিট {pf}।
+              </div>
+            )}
+            <div className="mt-2 text-[13px]">
+              {Object.keys(byDay).map((k) => (
+                <div key={k}>
+                  • {k}: {byDay[k].n}টা অর্ডার = ৳{byDay[k].t}
+                </div>
+              ))}
+              {Object.keys(byDay).length === 0 && <Empty text="এই সময়ে বিক্রি নেই" />}
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
