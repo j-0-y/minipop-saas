@@ -44,7 +44,7 @@ owner sudhu nijer shop er staff banate pare; user/shop create+delete sudhu admin
 Supabase `shops(id, owner_id, data jsonb, updated_at, by_whom)` + `shop_events`
 (webhook queue) + `profiles(id, email, role, shop_id)`.
 
-`data` = `{ products, orders, moves(≤100), ads, notifs(≤60), settings }`
+`data` = `{ products, orders, moves(≤100), ads(legacy), notifs(≤60), settings, salesDay, salesDays(≤365), monthAds }`
 
 **Product:** `{id,name,code,cat,buy,sell,low,variants[{id,size,color,qty}],img?,active?}`
 - `active !== false` = bechteche. Purano product-e flag nai = active.
@@ -100,6 +100,7 @@ probe diye verify kora). Tai:
 | CID | Ekbar bosle **lock + tap/📋 copy** (double parcel atkate). Bodlate ✏️ Edit |
 | Return request | `create_return_request` (komola button, CID thakle). pending→approved→processing→completed |
 | Live Track | `status_by_cid` → Delivered/Cancelled/Shipped map + charge update |
+| **Auto status sync** | background-e (open+focus+5min) CID-ola khola order check — webhook charao auto Delivered/Cancelled, bell + history soho. Manual button untouched |
 | Balance | `get_balance` (Setup → 💰) |
 | Edit/Delete parcel | **API te nei** → app-e guided flow: bodlano field list + dashboard kholar offer; delete-e return-request offer + mone koriye dewa |
 | Fraud check | Official API nei. Modal theke sorano ache (crash korto). Backend `api/fraud-check.js` + `lib/api.fraudCheck` ready ache (fraudbd key → portal login → free), UI firate chaile sudhu `OrdersTab` modal-e box bosao |
@@ -139,8 +140,7 @@ copy jonno). Choto/manual paste ager motoi chole.
 
 Card: status dropdown, COD edit (positive only), CID manual (khali thakle),
 Live Track, Steadfast-e pathan, return-request (CID thakle), edit (owner),
-reply-copy, delete (owner, durable). Filter chips + search (customer/phone/
-CID/tracking).
+reply-copy, delete (owner, durable). **Default filter: ⏳ বাকি (Pending/Packed/Shipped) + আজ।** Status chips (count soho) + date chips (আজ/গতকাল/নির্দিষ্ট তারিখ/সব) + search (customer/phone/CID/tracking) + ✕ Clear. Filter-e kichu na mille clear offer.
 
 ---
 
@@ -161,22 +161,23 @@ selected size-er row.
 
 ---
 
-## 8. Hisab (Reports) formula — cash-correct
+## 8. Hisab (Reports) — Sales Day + Monthly + purano
 
-```
-বিক্রি = Σ COD  (customer ja dey — full)
-কেনা  = Σ (buy × qty)   [buyOf: item.buy, nahole product.buy]
-ডেলিভারি = Σ (webhook charge ?? dcost)
-এড    = Σ ads (range-er ভেতর)
-নিট   = বিক্রি − কেনা − ডেলিভারি − এড     (Cancel/Return বাদ)
-```
+**🌅 Sales Day (flexible, fixed cutoff NAI):** cholti din (start + live
+orders/sales/profit-without-ad) + **🌙 Close Sales Day** button = exact
+timestamp-e close + summary `salesDays[]`-te save + sathe sathe notun din.
+Boundary = button-press: ager order ager din-e, porer ta notun din-e.
+History: Day N (start → end) + orders/sales/profit. Month-e count CLOSE month
+onujayi; khola din alada (double-count hoy na).
 
-Range: আজ/৭দিন/৩০দিন/সব (`ts` noon-number, string-safe compare).
-Sale 0 + ad>0 hole holud hint (বিভ্রান্তি দূর করে)।
-**Ad USD:** default `$` input (3.31) → entry-rate-e ৳ freeze (`$3.31 × 130`
-label-e), ৳ toggle o ache. Rate (`settings.fxRate`, default 130) jekono
-somoy বদলানো যায় — **purano entry bodlay na**. Save/delete durable +
-confirm. Tarikh DD/MM/YYYY (locale-proof).
+**📅 Monthly:** month picker + Monthly Ad USD (rate-e BDT freeze, same month =
+edit, duplicate hoy na) + 9-field report (orders, sales, COGS, delivery,
+profit-before-ad, ad USD, rate, ad BDT, **final net**) + masher bondho din.
+
+**📊 Purano range report** (cash-correct formula upore, jemne chilo):
+Daily ad ENTRY UI remove — purano `ads[]` thakle purano report-e dekhabe,
+notun system-e asbe na. Rate (`settings.fxRate`, default 130) dui report-ei
+same, purano entry freeze thake.
 
 ---
 
