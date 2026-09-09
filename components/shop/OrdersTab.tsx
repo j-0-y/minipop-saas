@@ -480,6 +480,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
           dcharge: ship[z].fee,
           steadfastId: stead.trim(),
           status: "Pending",
+          statusTs: Date.now(),
           payment: pay,
           note,
         };
@@ -902,15 +903,22 @@ export default function OrdersTab() {
     if (f) return o.status === f;
     return true;
   };
+  // Date rule: khola order = create-date; final (Delivered/Cancel/Return) = status-change date.
+  // Tai aj delivered hole (gotokal order) "আজ"-te dekhabe.
+  const effTs = (o: Order) =>
+    (o.status === "Delivered" || o.status === "Cancelled" || o.status === "Returned") && o.statusTs
+      ? o.statusTs
+      : o.ts || 0;
   const passDate = (o: Order) => {
     if (df === "all") return true;
-    if (!o.ts) return false;
-    if (df === "today") return dayKeyOf(o.ts) === todayK;
-    if (df === "yday") return dayKeyOf(o.ts) === yestK;
+    const t = effTs(o);
+    if (!t) return false;
+    if (df === "today") return dayKeyOf(t) === todayK;
+    if (df === "yday") return dayKeyOf(t) === yestK;
     if (df === "custom" && customDate) {
       const [y, m, dd] = customDate.split("-").map(Number);
       if (!y || !m || !dd) return true;
-      return dayKeyOf(o.ts) === `${y}-${m - 1}-${dd}`;
+      return dayKeyOf(t) === `${y}-${m - 1}-${dd}`;
     }
     return true;
   };
@@ -943,8 +951,10 @@ export default function OrdersTab() {
     let today = 0,
       yday = 0;
     for (const o of db.orders || []) {
-      if (!o || !matchQ(o) || !passStatus(o) || !o.ts) continue;
-      const k = dayKeyOf(o.ts);
+      if (!o || !matchQ(o) || !passStatus(o)) continue;
+      const t = effTs(o);
+      if (!t) continue;
+      const k = dayKeyOf(t);
       if (k === todayK) today++;
       else if (k === yestK) yday++;
     }
@@ -978,10 +988,12 @@ export default function OrdersTab() {
         if (!x.steadfastId) {
           restoreInto(d, x.items);
           x.status = "Cancelled";
+          x.statusTs = Date.now();
           d.moves.unshift({ id: `${Date.now()}c`, date: new Date().toLocaleString("bn-BD"), text: `↩️ ক্যানসেল ${x.id} — স্টক ফেরত` });
         } else {
           x.incoming = JSON.parse(JSON.stringify(x.items || []));
           x.status = "Cancelled";
+          x.statusTs = Date.now();
           const n = (x.incoming || []).reduce((a, t) => a + t.qty, 0);
           d.moves.unshift({ id: `${Date.now()}c`, date: new Date().toLocaleString("bn-BD"), text: `↩️ ক্যানসেল ${x.id} — ফেরত আসছে (+${n})` });
           setTimeout(() => notify("⚠️ ক্যানসেল", `${x.id}: ${n} pcs ফেরত আসছে`), 0);
@@ -995,7 +1007,10 @@ export default function OrdersTab() {
     }
     await mutateAndSync((d) => {
       const x = d.orders.find((y) => y.id === o.id);
-      if (x) x.status = st;
+      if (x) {
+        x.status = st;
+        x.statusTs = Date.now();
+      }
     });
   };
 
@@ -1009,12 +1024,14 @@ export default function OrdersTab() {
         const n = inc.reduce((a, t) => a + t.qty, 0);
         o.incoming = [];
         o.status = "Returned";
+        o.statusTs = Date.now();
         d.moves.unshift({ id: `${Date.now()}r`, date: new Date().toLocaleString("bn-BD"), text: `📥 রিটার্ন হাতে পেলেন ${id} (+${n} pcs)` });
         setTimeout(() => notify("📥 রিটার্ন হাতে পেয়েছেন", `${id}: +${n} pcs stock এ`), 0);
       } else {
         // Cancelled theke asle stock already ferot eseche — abar restore korle DOUBLE hobe
         if (!o.steadfastId && o.status !== "Cancelled" && o.status !== "Returned") restoreInto(d, o.items);
         o.status = "Returned";
+        o.statusTs = Date.now();
       }
     });
   };
@@ -1056,7 +1073,10 @@ export default function OrdersTab() {
       const x = d.orders.find((y) => y.id === o.id);
       if (!x) return;
       x.steadfastId = v.trim();
-      if (v.trim() && x.status === "Pending") x.status = "Packed";
+      if (v.trim() && x.status === "Pending") {
+        x.status = "Packed";
+        x.statusTs = Date.now();
+      }
     });
   };
 
@@ -1077,6 +1097,7 @@ export default function OrdersTab() {
       if (!x) return;
       x.liveStatus = String(d);
       x.liveUpdate = new Date().toLocaleString("bn-BD");
+      x.statusTs = Date.now();
       const s = String(d).toLowerCase();
       if (s.includes("deliver") && x.status !== "Delivered") x.status = "Delivered";
       else if ((s.includes("cancel") || s.includes("return")) && x.status !== "Cancelled" && x.status !== "Returned") {
@@ -1102,6 +1123,7 @@ export default function OrdersTab() {
       x.steadfastId = r.cid;
       x.trackingCode = r.tracking;
       x.status = "Shipped";
+      x.statusTs = Date.now();
       x.liveStatus = r.status;
       x.liveUpdate = new Date().toLocaleString("bn-BD");
     });
@@ -1125,6 +1147,7 @@ export default function OrdersTab() {
         x.steadfastId = r.cid;
         x.trackingCode = r.tracking;
         x.status = "Shipped";
+        x.statusTs = Date.now();
         x.liveStatus = "in_review";
         x.liveUpdate = new Date().toLocaleString("bn-BD");
         ok++;
@@ -1261,6 +1284,7 @@ export default function OrdersTab() {
           if (!x) return;
           x.liveStatus = d;
           x.liveUpdate = new Date().toLocaleString("bn-BD");
+          x.statusTs = Date.now();
           if (next === "Delivered" && x.status !== "Delivered") {
             x.status = "Delivered";
           } else if (next === "Cancelled" && x.status !== "Cancelled" && x.status !== "Returned") {
