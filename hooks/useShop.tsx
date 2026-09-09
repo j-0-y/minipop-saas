@@ -242,10 +242,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [db.settings?.steadfast?.key, db.settings?.steadfast?.secret]);
 
-  /** webhook event apply (drain + realtime shared) */
+  /** webhook event apply (drain + realtime shared). Returns true = order matched. */
   const applyEvent = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (e: any) => {
+    (e: any): boolean => {
       const cid = String(e.consignment_id || "");
       const inv = String(e.invoice || "");
       const st = String(e.status || "");
@@ -253,8 +253,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         .replace(/</g, "&lt;")
         .slice(0, 200);
       const key = `${e.ts || e.updated_at || ""}|${cid}|${st}|${msg}`;
-      if (seenEv.has(key)) return;
+      if (seenEv.has(key)) return true; // already handled — safe to delete
       seenEv.add(key);
+      // match sync-e check (mutate updater pore chole, tai return-er jonno dbRef)
+      const matched = (!!cid || !!inv) && dbRef.current.orders.some(
+        (x) => String(x.steadfastId || "") === cid || x.id === inv
+      );
       let note: { title: string; body: string } | null = null;
       mutate((d) => {
         const o = d.orders.find((x) => String(x.steadfastId || "") === cid || x.id === inv);
@@ -262,6 +266,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (msg) o.lastMsg = msg;
         if (st) o.liveStatus = st;
         o.liveUpdate = todayBn();
+        o.statusTs = Date.now();
         if (e.delivery_charge != null) o.charge = +e.delivery_charge || 0;
         const s = st.toLowerCase();
         const already = o.status === "Cancelled" || o.status === "Returned";
@@ -287,6 +292,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       if (note) notify((note as { title: string }).title, (note as { body: string }).body);
       else if (msg && (!st || (e.notification_type || "") === "tracking_update"))
         notify("💬 Steadfast update", `${inv || cid}: ${msg}`);
+      return matched;
     },
     [mutate, notify]
   );
@@ -300,7 +306,20 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         if (r.error || !r.data || !r.data.length) return;
         for (const ev of r.data) {
           try {
-            applyEvent(ev);
+            const ok = applyEvent(ev);
+            if (!ok) {
+              // event elo kintu order millo na (CID/invoice mismatch) — jomte na diye warning rekhe delete
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              const eAny = ev as any;
+              const tag = String(eAny.consignment_id || eAny.invoice || "?");
+              mutate((d) => {
+                d.moves.unshift({
+                  id: uid(),
+                  date: todayBn(),
+                  text: `⚠️ Steadfast update elo kintu order millo na (${tag}) — CID/invoice miliye nin`,
+                });
+              });
+            }
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             await sb.from("shop_events").delete().eq("id", (ev as any).id);
           } catch {}
