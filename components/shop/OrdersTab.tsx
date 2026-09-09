@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import { useAuth } from "@/hooks/useAuth";
 import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError } from "@/lib/api";
@@ -40,6 +40,12 @@ const BN: Record<string, string> = {
   Returned: "রিটার্ন",
 };
 const ALL_STATUS: OrderStatus[] = ["Pending", "Packed", "Shipped", "Delivered", "Cancelled", "Returned"];
+const OPEN_STATUS: OrderStatus[] = ["Pending", "Packed", "Shipped"];
+
+const dayKeyOf = (ts?: number) => {
+  const d = ts ? new Date(ts) : new Date(0);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
 
 function PImg({ pid, size = 40 }: { pid: string; size?: number }) {
   const { db } = useShop();
@@ -879,20 +885,80 @@ export default function OrdersTab() {
   const { role, shopId } = useAuth();
   const staff = role === "staff";
   const [q, setQ] = useState("");
-  const [f, setF] = useState<string>("");
+  const [f, setF] = useState<string>("open"); // default: baki (delivery-hoyni)
+  const [df, setDf] = useState<string>("today"); // default: aj
+  const [customDate, setCustomDate] = useState("");
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
 
   // dokan-chara admin-er jonno "সংযোগ নেই" spinner dhoro na
   const syncing = !ready || cloudMsg.includes("⏳") || (cloudMsg.includes("সংযোগ নেই") && !!shopId);
 
+  const todayK = dayKeyOf(Date.now());
+  const yestK = dayKeyOf(Date.now() - 864e5);
+
+  const passStatus = (o: Order) => {
+    if (f === "open") return (OPEN_STATUS as string[]).includes(o.status);
+    if (f) return o.status === f;
+    return true;
+  };
+  const passDate = (o: Order) => {
+    if (df === "all") return true;
+    if (!o.ts) return false;
+    if (df === "today") return dayKeyOf(o.ts) === todayK;
+    if (df === "yday") return dayKeyOf(o.ts) === yestK;
+    if (df === "custom" && customDate) {
+      const [y, m, dd] = customDate.split("-").map(Number);
+      if (!y || !m || !dd) return true;
+      return dayKeyOf(o.ts) === `${y}-${m - 1}-${dd}`;
+    }
+    return true;
+  };
+  const matchQ = (o: Order) => {
+    if (!q.trim()) return true;
+    const hay = ((o.customer || "") + (o.phone || "") + (o.id || "") + (o.steadfastId || "") + (o.trackingCode || "")).toLowerCase();
+    return hay.includes(q.trim().toLowerCase());
+  };
+
   const list = (db.orders || []).filter((o) => {
     if (!o) return false;
-    const hay = ((o.customer || "") + (o.phone || "") + (o.id || "") + (o.steadfastId || "") + (o.trackingCode || "")).toLowerCase();
-    if (q.trim() && !hay.includes(q.trim().toLowerCase())) return false;
-    if (f && o.status !== f) return false;
+    if (!matchQ(o)) return false;
+    if (!passStatus(o)) return false;
+    if (!passDate(o)) return false;
     return true;
   });
+
+  // counts (onno dimension onujayi — konta te koyta bujhte)
+  const statusCounts = useMemo(() => {
+    const c: Record<string, number> = { open: 0 };
+    for (const o of db.orders || []) {
+      if (!o || !matchQ(o) || !passDate(o)) continue;
+      if ((OPEN_STATUS as string[]).includes(o.status)) c.open++;
+      c[o.status] = (c[o.status] || 0) + 1;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return c;
+  }, [db.orders, q, df, customDate]);
+  const dateCounts = useMemo(() => {
+    let today = 0,
+      yday = 0;
+    for (const o of db.orders || []) {
+      if (!o || !matchQ(o) || !passStatus(o) || !o.ts) continue;
+      const k = dayKeyOf(o.ts);
+      if (k === todayK) today++;
+      else if (k === yestK) yday++;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return { today, yday };
+  }, [db.orders, q, f]);
+
+  const clearFilters = () => {
+    setF("");
+    setDf("all");
+    setQ("");
+    setCustomDate("");
+  };
+  const filtersOn = f !== "" || df !== "all" || q.trim() !== "";
 
   const openNew = () => {
     setEditing(null);
@@ -1127,6 +1193,133 @@ export default function OrdersTab() {
     }
   };
 
+  /* ---------- Auto status sync (webhook charao auto) ----------
+     CID-ola khola order er Steadfast status background-e check kore.
+     Manual Live Track-e kono hat dei na. Bodlale bell + history. */
+  const ordersRef = useRef(db.orders);
+  ordersRef.current = db.orders;
+  const autoRun = useRef(false);
+  const lastAuto = useRef(0);
+  const [autoMsg, setAutoMsg] = useState("");
+
+  const autoTrack = useCallback(async () => {
+    if (autoRun.current) return;
+    autoRun.current = true;
+    try {
+      try {
+        if (typeof navigator !== "undefined" && !navigator.onLine) return;
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      } catch {
+        return;
+      }
+      const cands = (ordersRef.current || []).filter(
+        (o) =>
+          o &&
+          o.steadfastId &&
+          (o.status === "Pending" || o.status === "Packed" || o.status === "Shipped")
+      );
+      if (!cands.length) return;
+      cands.sort(
+        (a, b) => (!a.liveStatus ? 0 : 1) - (!b.liveStatus ? 0 : 1) || (a.ts || 0) - (b.ts || 0)
+      );
+      let changed = 0;
+      for (const o of cands.slice(0, 12)) {
+        const prev = o.status;
+        let d = "";
+        try {
+          const j = await steadApi(
+            `/status_by_cid/${encodeURIComponent(o.steadfastId || "")}`,
+            "GET",
+            undefined,
+            true
+          );
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          d = String((j as any)?.delivery_status || (j as any)?.status || "");
+        } catch {
+          d = "";
+        }
+        if (!d) continue;
+        const s = d.toLowerCase();
+        let next: OrderStatus = prev;
+        if (s.includes("deliver") && !s.includes("partial") && prev !== "Delivered") {
+          next = "Delivered";
+        } else if (
+          prev !== "Cancelled" &&
+          prev !== "Returned" &&
+          (s.includes("cancel") || s.includes("return"))
+        ) {
+          next = "Cancelled";
+        } else if (prev === "Pending" || prev === "Packed") {
+          next = "Shipped";
+        }
+        const movedText =
+          next === "Delivered" && prev !== "Delivered"
+            ? `✅ ডেলিভারড ${o.id} (auto-check) — ৳${codOf(o)}`
+            : "";
+        mutate((dd) => {
+          const x = dd.orders.find((y) => y.id === o.id);
+          if (!x) return;
+          x.liveStatus = d;
+          x.liveUpdate = new Date().toLocaleString("bn-BD");
+          if (next === "Delivered" && x.status !== "Delivered") {
+            x.status = "Delivered";
+          } else if (next === "Cancelled" && x.status !== "Cancelled" && x.status !== "Returned") {
+            if (x.steadfastId) {
+              x.incoming = JSON.parse(JSON.stringify(x.items || []));
+            } else {
+              restoreInto(dd, x.items);
+            }
+            x.status = "Cancelled";
+          } else if ((x.status === "Pending" || x.status === "Packed") && next === "Shipped") {
+            x.status = "Shipped";
+          }
+          if (movedText) {
+            dd.moves.unshift({
+              id: `${Date.now()}a${Math.random().toString(36).slice(2, 6)}`,
+              date: new Date().toLocaleString("bn-BD"),
+              text: movedText,
+            });
+          }
+        });
+        if (next !== prev) {
+          changed++;
+          if (next === "Delivered") notify("✅ ডেলিভারড (auto)", `${o.id} • ৳${codOf(o)}`);
+          else if (next === "Cancelled") {
+            const n = (o.items || []).reduce((a, t) => a + (+t.qty || 0), 0);
+            notify("⚠️ ক্যানসেল (auto)", `${o.id}: ${n} pcs ফেরত আসছে`);
+          }
+        }
+        await new Promise((r) => setTimeout(r, 800));
+      }
+      lastAuto.current = Date.now();
+      setAutoMsg(
+        changed > 0
+          ? `🤖 auto-check: ${changed}টা update ✅`
+          : `🤖 auto-check ✅ ${new Date().toLocaleTimeString("bn-BD")}`
+      );
+    } finally {
+      autoRun.current = false;
+    }
+  }, [mutate, notify]);
+
+  useEffect(() => {
+    const t1 = setTimeout(() => {
+      void autoTrack();
+    }, 15000);
+    const t2 = setInterval(() => {
+      void autoTrack();
+    }, 5 * 60 * 1000);
+    const onFocus = () => {
+      if (Date.now() - lastAuto.current > 3 * 60 * 1000) void autoTrack();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      clearTimeout(t1);
+      clearInterval(t2);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [autoTrack]);
+
   return (
     <div>
       <QuickReply />
@@ -1143,12 +1336,53 @@ export default function OrdersTab() {
         </Btn>
       </div>
       <div className="mt-2 flex flex-wrap gap-1.5">
-        {["", ...ALL_STATUS].map((s) => (
-          <Btn key={s || "all"} small color={f === s ? "pink" : "gray"} onClick={() => setF(s)}>
-            {s === "" ? "সব" : s === "Shipped" ? "Steadfast 🚚" : BN[s]}
+        {[
+          { id: "open", label: `⏳ বাকি (${statusCounts.open || 0})` },
+          { id: "", label: "সব" },
+          ...ALL_STATUS.map((s) => ({
+            id: s,
+            label: `${s === "Shipped" ? "Steadfast 🚚" : BN[s]} (${statusCounts[s] || 0})`,
+          })),
+        ].map((c) => (
+          <Btn key={c.id || "all"} small color={f === c.id ? "pink" : "gray"} onClick={() => setF(c.id)}>
+            {c.label}
           </Btn>
         ))}
       </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        {[
+          { id: "today", label: `আজ (${dateCounts.today})` },
+          { id: "yday", label: `গতকাল (${dateCounts.yday})` },
+          { id: "all", label: "সব তারিখ" },
+        ].map((c) => (
+          <Btn key={c.id} small color={df === c.id ? "pink" : "gray"} onClick={() => setDf(c.id)}>
+            {c.label}
+          </Btn>
+        ))}
+        <input
+          type="date"
+          value={customDate}
+          onChange={(e) => {
+            setCustomDate(e.target.value);
+            if (e.target.value) setDf("custom");
+          }}
+          className="rounded-[10px] border-[1.5px] border-pink-200 bg-white p-1.5 text-sm"
+          title="নির্দিষ্ট তারিখ"
+        />
+        {df === "custom" && customDate ? (
+          <small className="font-bold text-brand">{customDate}</small>
+        ) : null}
+        {filtersOn ? (
+          <Btn small color="red" onClick={clearFilters}>
+            ✕ Clear
+          </Btn>
+        ) : null}
+      </div>
+      {autoMsg ? (
+        <p className="mt-1 text-center text-[11px] text-gray-400">{autoMsg}</p>
+      ) : (
+        <p className="mt-1 text-center text-[11px] text-gray-400">🤖 status auto-check চালু আছে</p>
+      )}
 
       <div className="mt-2">
         {syncing && db.orders.length === 0 ? (
@@ -1182,7 +1416,17 @@ export default function OrdersTab() {
                 ⏳ saving... — synced ✅ না দেখে reload/close করবেন না
               </p>
             ) : null}
-            {list.length === 0 && !syncing && <Empty text="কোনো অর্ডার নেই। Facebook মেসেজ পেলেই যোগ করুন।" />}
+            {(db.orders || []).length === 0 && !syncing && (
+              <Empty text="কোনো অর্ডার নেই। Facebook মেসেজ পেলেই যোগ করুন।" />
+            )}
+            {(db.orders || []).length > 0 && list.length === 0 && !syncing && (
+              <div className="text-center">
+                <Empty text="এই ফিল্টারে কিছু নেই।" />
+                <Btn small color="red" onClick={clearFilters}>
+                  ✕ Clear (সব দেখুন)
+                </Btn>
+              </div>
+            )}
             {list.map((o) => {
           const inc = (o.incoming || []).reduce((a, t) => a + t.qty, 0);
           return (
