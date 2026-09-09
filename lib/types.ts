@@ -62,6 +62,8 @@ export interface Order {
   trackingCode?: string;
   liveStatus?: string;
   liveUpdate?: string;
+  /** last status-confirm time (auto-track/track/webhook/button). Date filter-e final status eita diye mile. */
+  statusTs?: number;
   lastMsg?: string;
   incoming?: OrderItem[] | null;
   status: OrderStatus;
