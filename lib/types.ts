@@ -81,6 +81,34 @@ export interface AdExpense {
   rate?: number;
 }
 
+/** Flexible Sales Day: manual Close button-er timestamp-i boundary (fixed cutoff nai) */
+export interface SalesDay {
+  id: string;
+  /** open timestamp (prothom din hole 0 = shuru theke) */
+  start: number;
+  /** close timestamp (button press moment) */
+  end: number;
+  orders: number;
+  /** Σ COD */
+  sales: number;
+  /** Σ buy×qty */
+  cogs: number;
+  /** Σ actual delivery (webhook charge ?? dcost) */
+  delivery: number;
+  /** sales − cogs − delivery (Ad Cost chara) */
+  profit: number;
+}
+
+/** Monthly ad spend (USD input, BDT freeze). Month key "2026-09", unique. */
+export interface MonthAd {
+  id: string;
+  month: string;
+  usd: number;
+  rate: number;
+  bdt: number;
+  ts: number;
+}
+
 export interface Move {
   id: string;
   date: string;
@@ -118,6 +146,12 @@ export interface ShopData {
   ads: AdExpense[];
   notifs?: Notif[];
   settings?: Settings;
+  /** current open Sales Day (null/0-start = shuru theke) */
+  salesDay: { start: number } | null;
+  /** closed Sales Days (notun age) */
+  salesDays: SalesDay[];
+  /** monthly ad spends (month key unique) */
+  monthAds: MonthAd[];
 }
 
 export interface Profile {
