@@ -40,7 +40,6 @@ const BN: Record<string, string> = {
   Returned: "রিটার্ন",
 };
 const ALL_STATUS: OrderStatus[] = ["Pending", "Packed", "Shipped", "Delivered", "Cancelled", "Returned"];
-const OPEN_STATUS: OrderStatus[] = ["Pending", "Packed", "Shipped"];
 
 const dayKeyOf = (ts?: number) => {
   const d = ts ? new Date(ts) : new Date(0);
@@ -886,7 +885,6 @@ export default function OrdersTab() {
   const { role, shopId } = useAuth();
   const staff = role === "staff";
   const [q, setQ] = useState("");
-  const [f, setF] = useState<string>("open"); // default: baki (delivery-hoyni)
   const [df, setDf] = useState<string>("today"); // default: aj
   const [customDate, setCustomDate] = useState("");
   const [modal, setModal] = useState(false);
@@ -898,13 +896,8 @@ export default function OrdersTab() {
   const todayK = dayKeyOf(Date.now());
   const yestK = dayKeyOf(Date.now() - 864e5);
 
-  const passStatus = (o: Order) => {
-    if (f === "open") return (OPEN_STATUS as string[]).includes(o.status);
-    if (f) return o.status === f;
-    return true;
-  };
   // Date rule: khola order = create-date; final (Delivered/Cancel/Return) = status-change date.
-  // Tai aj delivered hole (gotokal order) "আজ"-te dekhabe.
+  // Tai aj delivered hole (gotokal order) "আজ"-te dekhabe. Date kokhono status lukay na.
   const effTs = (o: Order) =>
     (o.status === "Delivered" || o.status === "Cancelled" || o.status === "Returned") && o.statusTs
       ? o.statusTs
@@ -931,27 +924,15 @@ export default function OrdersTab() {
   const list = (db.orders || []).filter((o) => {
     if (!o) return false;
     if (!matchQ(o)) return false;
-    if (!passStatus(o)) return false;
     if (!passDate(o)) return false;
     return true;
   });
 
-  // counts (onno dimension onujayi — konta te koyta bujhte)
-  const statusCounts = useMemo(() => {
-    const c: Record<string, number> = { open: 0 };
-    for (const o of db.orders || []) {
-      if (!o || !matchQ(o) || !passDate(o)) continue;
-      if ((OPEN_STATUS as string[]).includes(o.status)) c.open++;
-      c[o.status] = (c[o.status] || 0) + 1;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    return c;
-  }, [db.orders, q, df, customDate]);
   const dateCounts = useMemo(() => {
     let today = 0,
       yday = 0;
     for (const o of db.orders || []) {
-      if (!o || !matchQ(o) || !passStatus(o)) continue;
+      if (!o || !matchQ(o)) continue;
       const t = effTs(o);
       if (!t) continue;
       const k = dayKeyOf(t);
@@ -960,15 +941,14 @@ export default function OrdersTab() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return { today, yday };
-  }, [db.orders, q, f]);
+  }, [db.orders, q]);
 
   const clearFilters = () => {
-    setF("");
     setDf("all");
     setQ("");
     setCustomDate("");
   };
-  const filtersOn = f !== "" || df !== "all" || q.trim() !== "";
+  const filtersOn = df !== "all" || q.trim() !== "";
 
   const openNew = () => {
     setEditing(null);
@@ -1359,25 +1339,11 @@ export default function OrdersTab() {
           📦 সব Pending একসাথে Steadfast এ পাঠান
         </Btn>
       </div>
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {[
-          { id: "open", label: `⏳ বাকি (${statusCounts.open || 0})` },
-          { id: "", label: "সব" },
-          ...ALL_STATUS.map((s) => ({
-            id: s,
-            label: `${s === "Shipped" ? "Steadfast 🚚" : BN[s]} (${statusCounts[s] || 0})`,
-          })),
-        ].map((c) => (
-          <Btn key={c.id || "all"} small color={f === c.id ? "pink" : "gray"} onClick={() => setF(c.id)}>
-            {c.label}
-          </Btn>
-        ))}
-      </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {[
           { id: "today", label: `আজ (${dateCounts.today})` },
           { id: "yday", label: `গতকাল (${dateCounts.yday})` },
-          { id: "all", label: "সব তারিখ" },
+          { id: "all", label: "সব" },
         ].map((c) => (
           <Btn key={c.id} small color={df === c.id ? "pink" : "gray"} onClick={() => setDf(c.id)}>
             {c.label}
@@ -1474,7 +1440,8 @@ export default function OrdersTab() {
                     <div key={j} className="my-0.5 flex items-center gap-1.5">
                       <ProductImg src={p?.img} size={40} />
                       <div className="text-sm">
-                        • {i.productName} [{i.variantLabel}] x {i.qty}
+                        • {i.productName} [{i.variantLabel}] x {i.qty} = <b>৳{i.qty * i.price}</b>{" "}
+                        <small className="text-gray-400">(@৳{i.price})</small>
                       </div>
                     </div>
                   );

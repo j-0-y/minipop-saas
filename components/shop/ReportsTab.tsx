@@ -7,7 +7,6 @@ import type { MonthAd, Order, Product } from "@/lib/types";
 import { Btn, Card, Empty, Stat, inputCls } from "@/components/ui";
 
 type Range = "day" | "week" | "month" | "all";
-type Sub = "day" | "monthly" | "old";
 
 /* ---------- shared ---------- */
 const GOOD = (o: Order) => !!o && o.status !== "Cancelled" && o.status !== "Returned";
@@ -46,7 +45,6 @@ const monthLabel = (mk: string) => {
 
 export default function ReportsTab() {
   const { db, mutateAndSync, notify } = useShop();
-  const [sub, setSub] = useState<Sub>("day");
 
   /* ---------- Sales Day close ---------- */
   const dayStart = db.salesDay?.start ?? 0;
@@ -223,20 +221,7 @@ export default function ReportsTab() {
 
   return (
     <div>
-      <div className="flex gap-1.5">
-        <Btn small color={sub === "day" ? "pink" : "gray"} onClick={() => setSub("day")} className="flex-1">
-          🌅 Sales Day
-        </Btn>
-        <Btn small color={sub === "monthly" ? "pink" : "gray"} onClick={() => setSub("monthly")} className="flex-1">
-          📅 Monthly
-        </Btn>
-        <Btn small color={sub === "old" ? "pink" : "gray"} onClick={() => setSub("old")} className="flex-1">
-          📊 হিসাব
-        </Btn>
-      </div>
-
-      {sub === "day" && (
-        <div className="mt-2">
+      <div className="mt-2">
           <Card className="border-2 border-orange-200">
             <h3 className="font-bold">🌅 চলতি Sales Day</h3>
             <p className="text-sm text-gray-500">
@@ -267,14 +252,28 @@ export default function ReportsTab() {
           </Card>
 
           <Card className="mt-3">
-            <h3 className="font-bold">📜 বন্ধ দিনের হিস্ট্রি ({(db.salesDays || []).length}টা)</h3>
-            <div className="mt-1 max-h-[320px] overflow-auto text-[13px]">
-              {[...(db.salesDays || [])].map((d) => (
-                <div key={d.id} className="mt-1.5 rounded-[10px] bg-pink-50 p-2">
-                  <b>Day {dayNo.get(d.id) || "?"}:</b> {fmtDT(d.start)} → <b>{fmtDT(d.end)}</b>
+            <h3 className="text-lg font-extrabold">📜 বন্ধ দিনের হিস্ট্রি ({(db.salesDays || []).length}টা)</h3>
+            <div className="mt-1 max-h-[340px] overflow-auto">
+              {[...(db.salesDays || [])].map((d, idx) => (
+                <div
+                  key={d.id}
+                  className={`mt-2 rounded-2xl p-3 text-[15px] ${
+                    idx === 0 ? "border-2 border-green-500 bg-green-50" : "bg-pink-50"
+                  }`}
+                >
+                  <b className="text-base">
+                    {idx === 0 ? "✅ সদ্য বন্ধ — " : ""}Day {dayNo.get(d.id) || "?"}:
+                  </b>{" "}
+                  <b>
+                    {fmtDT(d.start)} → {fmtDT(d.end)}
+                  </b>
                   <br />
-                  <small className="text-gray-600">
-                    🧾 {d.orders}টা • 💰 ৳{d.sales} • 📦 লাভ ৳{d.profit} (কেনা ৳{d.cogs} + ডেলিভারি ৳{d.delivery})
+                  <span className="font-bold">
+                    🧾 {d.orders}টা • 💰 ৳{d.sales} • 📦 লাভ <span className={d.profit < 0 ? "text-red-700" : "text-green-700"}>৳{d.profit}</span>
+                  </span>
+                  <br />
+                  <small className="text-gray-500">
+                    কেনা ৳{d.cogs} + ডেলিভারি ৳{d.delivery}
                   </small>
                 </div>
               ))}
@@ -282,9 +281,7 @@ export default function ReportsTab() {
             </div>
           </Card>
         </div>
-      )}
 
-      {sub === "monthly" && (
         <div className="mt-2">
           <Card>
             <h3 className="font-bold">📅 মাস বাছুন</h3>
@@ -372,9 +369,7 @@ export default function ReportsTab() {
             </div>
           </Card>
         </div>
-      )}
 
-      {sub === "old" && (
         <div className="mt-2">
           <Card>
             <h3 className="font-bold">📊 লাভ-ক্ষতি রিপোর্ট</h3>
@@ -425,7 +420,6 @@ export default function ReportsTab() {
             </div>
           </Card>
         </div>
-      )}
     </div>
   );
 }
