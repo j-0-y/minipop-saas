@@ -107,14 +107,6 @@ export function guessZone(addr?: string): Zone {
   return "outside";
 }
 
-/** Steadfast item_description: "Frock [2Y Red] x1, ..." (max ~300 char) */
-export function itemDesc(o: Pick<Order, "items">): string {
-  return (o.items || [])
-    .map((i) => `${i.productName} [${i.variantLabel}] x${i.qty}`)
-    .join(", ")
-    .slice(0, 300);
-}
-
 /** Steadfast create_order body — invoice = order ID (matching key, bodlano jabe na) */
 export function buildParcelBody(o: Order) {
   const body: Record<string, unknown> = {
@@ -123,8 +115,6 @@ export function buildParcelBody(o: Order) {
     recipient_phone: o.phone,
     recipient_address: o.address,
     cod_amount: codOf(o),
-    item_description: itemDesc(o),
-    total_lot: (o.items || []).reduce((a, i) => a + (+i.qty || 0), 0),
     delivery_type: 0,
   };
   const note = (o.note || "").trim();
