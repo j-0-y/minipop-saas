@@ -187,8 +187,9 @@ export function getBdCourierKey(): string {
   return "";
 }
 export async function fraudCheck(phone: string, apiKey?: string): Promise<FraudReport | null> {
+  const bdcourierKey = (apiKey || getBdCourierKey() || "").trim();
+  // 1) server proxy (key lukano thake) — notun backend deploy hole eitai cholbe
   try {
-    const bdcourierKey = (apiKey || getBdCourierKey() || "").trim();
     const r = await fetch("/api/fraud-check", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -244,7 +245,111 @@ export async function fraudCheck(phone: string, apiKey?: string): Promise<FraudR
         portalNote: String(j.portalNote || ""),
       };
     }
+  } catch {
+    /* niche direct fallback */
+  }
+  // 2) direct browser call (backend purano thakleo cholbe — key thakle).
+  //    BD Courier CORS allow kore (access-control-allow-origin: *), tai browser thekei POST jay.
+  if (bdcourierKey) {
+    const direct = await fraudCheckDirect(phone, bdcourierKey);
+    if (direct) return direct;
+  }
+  return null;
+}
+
+/** BD Courier raw response -> FraudReport (server + browser dui jaygatei same mapping) */
+function normalizeBdCourier(j: Record<string, unknown>, source: string): FraudReport | null {
+  try {
+    const data = (j.data as Record<string, unknown>) || {};
+    if (!data || typeof data !== "object") return null;
+    const summary = (data.summary as Record<string, unknown>) || {};
+    const n = (v: unknown) => {
+      const x = parseInt(String(v ?? "").replace(/[^0-9]/g, ""), 10);
+      return isNaN(x) ? 0 : x;
+    };
+    const nf = (v: unknown) => {
+      const x = parseFloat(String(v ?? "").replace(/[^0-9.]/g, ""));
+      return isNaN(x) ? 0 : x;
+    };
+    const total = n(summary.total_parcel);
+    const delivered = n(summary.success_parcel);
+    const cancelled = n(summary.cancelled_parcel);
+    const rate = nf(summary.success_ratio);
+    const couriers: FraudCourier[] = [];
+    for (const k of Object.keys(data)) {
+      if (k === "summary") continue;
+      const v = (data[k] as Record<string, unknown>) || {};
+      if (!v || typeof v !== "object" || v.total_parcel == null) continue;
+      const orders = n(v.total_parcel);
+      if (orders <= 0) continue;
+      const dv = n(v.success_parcel);
+      couriers.push({
+        name: String(v.name || k),
+        orders,
+        delivered: dv,
+        cancelled: n(v.cancelled_parcel),
+        rate: nf(v.success_ratio),
+        rating: "",
+      });
+    }
+    couriers.sort((a, b) => b.orders - a.orders);
+    const rv = (j.risk_verdict as Record<string, unknown>) || null;
+    const reports = Array.isArray(j.reports)
+      ? (j.reports as Record<string, unknown>[])
+          .filter((x) => x && (x.title || x.detail))
+          .slice(0, 5)
+          .map((x) => ({
+            title: String(x.title || x.label || "report").slice(0, 80),
+            detail: String(x.detail || x.message || "").slice(0, 140),
+          }))
+      : [];
+    return {
+      total,
+      delivered,
+      cancelled,
+      rate,
+      couriers: couriers.slice(0, 7),
+      reports,
+      risk_verdict: rv
+        ? {
+            level: String(rv.level || ""),
+            label: String(rv.label || ""),
+            action: String(rv.action || ""),
+            color: String(rv.color || ""),
+            reasons: Array.isArray(rv.reasons)
+              ? (rv.reasons as unknown[]).map((x) => String(x).slice(0, 160))
+              : [],
+          }
+        : null,
+      source,
+    };
+  } catch {
     return null;
+  }
+}
+
+/** Browser theke soja BD Courier-e POST (proxy purano/na thakle backup rasta) */
+async function fraudCheckDirect(phone: string, apiKey: string): Promise<FraudReport | null> {
+  try {
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 12000);
+    try {
+      const r = await fetch("https://api.bdcourier.com/courier-check", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + apiKey,
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ phone }),
+        signal: ctrl.signal,
+      });
+      const j = (await r.json().catch(() => null)) as Record<string, unknown> | null;
+      if (!r.ok || !j || j.status !== "success" || !j.data) return null;
+      return normalizeBdCourier(j, "bdcourier-direct");
+    } finally {
+      clearTimeout(to);
+    }
   } catch {
     return null;
   }
