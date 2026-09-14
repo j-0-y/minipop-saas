@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import { useAuth } from "@/hooks/useAuth";
 import { getSupabase } from "@/lib/supabase";
-import { adminApi, steadApi } from "@/lib/api";
+import { adminApi, steadApi, fraudCheck } from "@/lib/api";
 import { DEFAULT_SHIP, type Zone } from "@/lib/utils";
 import type { Profile } from "@/lib/types";
 import { Btn, Card, Empty, inputCls } from "@/components/ui";
@@ -184,28 +184,13 @@ function BdCourierCard() {
     setBusy(true);
     setMsg("⏳ চেক হচ্ছে...");
     try {
-      const r = await fetch("/api/fraud-check", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: ph.trim(), bdcourierKey: k }),
-        cache: "no-store",
-      });
-      const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-      try {
-        console.log("[fraud-test]", r.status, j);
-      } catch {}
-      if (r.ok && (j as { ok?: boolean }).ok) {
-        const jj = j as { total?: number; rate?: number; source?: string };
-        setMsg(`✅ Connected! মোট ${jj.total} • সফল ${jj.rate}% (via ${jj.source})`);
-      } else if (j && (j as { service?: string }).service === "fraud-check") {
-        setMsg(`✅ Backend live, kintu POST fail (HTTP ${r.status}). Phone/key আবার দিন।`);
-      } else if (j && typeof j.message === "string" && /webhook/i.test(j.message as string)) {
-        // webhook-er reply fraud-check-e asha manei purano backend live (notun route deploy hoyni)
-        setMsg(
-          `❌ পুরনো backend live আছে! GitHub push + Vercel Redeploy করুন (HTTP ${r.status}), তারপর আবার Test চাপুন।`
-        );
+      // fraudCheck(): age server proxy, na hole browser theke soja BD Courier (dui rastai try kore)
+      const rep = await fraudCheck(ph.trim(), k);
+      if (rep) {
+        const via = rep.source === "bdcourier-direct" ? "সরাসরি" : `via ${rep.source || "server"}`;
+        setMsg(`✅ Connected! মোট ${rep.total} • সফল ${rep.rate}% (${via})`);
       } else {
-        setMsg(`❌ হয়নি (HTTP ${r.status}): ${String((j as { error?: string; message?: string }).error || (j as { message?: string }).message || "unknown").slice(0, 120)}`);
+        setMsg("❌ হয়নি: key ভুল/expired হতে পারে, বা net সমস্যা। Fresh key বসিয়ে আবার চাপুন।");
       }
     } catch (e) {
       setMsg(`❌ network: ${String(e).slice(0, 100)}`);
