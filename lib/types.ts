@@ -139,6 +139,7 @@ export interface Settings {
     outside: ShipZone;
   };
   steadfast?: { key: string; secret: string; base: string };
+  bdcourier?: { key: string };
 }
 
 export interface ShopData {

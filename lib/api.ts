@@ -144,7 +144,7 @@ export async function returnParcel(
   return null;
 }
 
-/** Courier fraud lookup — server proxy diye (api/fraud-check.js). Fail hole null (sudhu local history dekhabe). */
+/** Courier fraud lookup — server proxy diye (api/fraud-check.js + app/api/fraud-check). Fail hole null (sudhu local history dekhabe). */
 export interface FraudCourier {
   name: string;
   orders: number;
@@ -157,6 +157,13 @@ export interface FraudReportItem {
   title: string;
   detail?: string;
 }
+export interface RiskVerdict {
+  level: string;
+  label: string;
+  action: string;
+  color: string;
+  reasons: string[];
+}
 export interface FraudReport {
   total: number;
   delivered: number;
@@ -164,15 +171,28 @@ export interface FraudReport {
   rate: number;
   couriers?: FraudCourier[];
   reports?: FraudReportItem[];
+  risk_verdict?: RiskVerdict | null;
   source?: string;
   portalNote?: string;
 }
-export async function fraudCheck(phone: string): Promise<FraudReport | null> {
+/** SetupTab-e save kora per-shop BD Courier key (thakle server-ke pathai; na thakle server env key use hoy) */
+export function getBdCourierKey(): string {
   try {
+    const k = localStorage.getItem("bdcourier_key") || "";
+    if (k.trim()) return k.trim();
+    const c = JSON.parse(localStorage.getItem("baby_stock_v1") || "{}");
+    const s = c?.data?.settings?.bdcourier?.key || c?.settings?.bdcourier?.key || "";
+    if (String(s).trim()) return String(s).trim();
+  } catch {}
+  return "";
+}
+export async function fraudCheck(phone: string, apiKey?: string): Promise<FraudReport | null> {
+  try {
+    const bdcourierKey = (apiKey || getBdCourierKey() || "").trim();
     const r = await fetch("/api/fraud-check", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ phone }),
+      body: JSON.stringify(bdcourierKey ? { phone, bdcourierKey } : { phone }),
       cache: "no-store",
     });
     const j = (await r.json().catch(() => null)) as {
@@ -183,12 +203,14 @@ export async function fraudCheck(phone: string): Promise<FraudReport | null> {
       rate?: number;
       couriers?: FraudCourier[];
       reports?: FraudReportItem[];
+      risk_verdict?: RiskVerdict | null;
       source?: string;
       portalNote?: string;
     } | null;
     if (r.ok && j && j.ok) {
       const cs = Array.isArray(j.couriers) ? j.couriers : [];
       const rp = Array.isArray(j.reports) ? j.reports : [];
+      const rv = (j as { risk_verdict?: RiskVerdict | null }).risk_verdict || null;
       return {
         total: +j.total! || 0,
         delivered: +j.delivered! || 0,
@@ -196,7 +218,7 @@ export async function fraudCheck(phone: string): Promise<FraudReport | null> {
         rate: +j.rate! || 0,
         couriers: cs
           .filter((c) => c && ((+c.orders || 0) > 0 || (c.rating || "").trim() !== ""))
-          .slice(0, 6)
+          .slice(0, 7)
           .map((c) => ({
             name: String(c.name || "Courier"),
             orders: +c.orders || 0,
@@ -209,6 +231,15 @@ export async function fraudCheck(phone: string): Promise<FraudReport | null> {
           .filter((x) => x && (x.title || "").trim() !== "")
           .slice(0, 5)
           .map((x) => ({ title: String(x.title || "").slice(0, 80), detail: String(x.detail || "").slice(0, 140) })),
+        risk_verdict: rv
+          ? {
+              level: String(rv.level || ""),
+              label: String(rv.label || ""),
+              action: String(rv.action || ""),
+              color: String(rv.color || ""),
+              reasons: Array.isArray(rv.reasons) ? rv.reasons.map((x) => String(x).slice(0, 160)) : [],
+            }
+          : null,
         source: String(j.source || ""),
         portalNote: String(j.portalNote || ""),
       };
