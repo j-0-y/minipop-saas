@@ -190,12 +190,22 @@ function BdCourierCard() {
         body: JSON.stringify({ phone: ph.trim(), bdcourierKey: k }),
         cache: "no-store",
       });
-      const j = await r.json().catch(() => ({}));
+      const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+      try {
+        console.log("[fraud-test]", r.status, j);
+      } catch {}
       if (r.ok && (j as { ok?: boolean }).ok) {
         const jj = j as { total?: number; rate?: number; source?: string };
         setMsg(`✅ Connected! মোট ${jj.total} • সফল ${jj.rate}% (via ${jj.source})`);
+      } else if (j && (j as { service?: string }).service === "fraud-check") {
+        setMsg(`✅ Backend live, kintu POST fail (HTTP ${r.status}). Phone/key আবার দিন।`);
+      } else if (j && typeof j.message === "string" && /webhook/i.test(j.message as string)) {
+        // webhook-er reply fraud-check-e asha manei purano backend live (notun route deploy hoyni)
+        setMsg(
+          `❌ পুরনো backend live আছে! GitHub push + Vercel Redeploy করুন (HTTP ${r.status}), তারপর আবার Test চাপুন।`
+        );
       } else {
-        setMsg(`❌ হয়নি: ${String((j as { error?: string; message?: string }).error || (j as { message?: string }).message || r.status).slice(0, 120)}`);
+        setMsg(`❌ হয়নি (HTTP ${r.status}): ${String((j as { error?: string; message?: string }).error || (j as { message?: string }).message || "unknown").slice(0, 120)}`);
       }
     } catch (e) {
       setMsg(`❌ network: ${String(e).slice(0, 100)}`);
