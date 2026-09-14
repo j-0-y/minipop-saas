@@ -893,25 +893,31 @@ export default function OrdersTab() {
   // dokan-chara admin-er jonno "সংযোগ নেই" spinner dhoro na
   const syncing = !ready || cloudMsg.includes("⏳") || (cloudMsg.includes("সংযোগ নেই") && !!shopId);
 
-  const todayK = dayKeyOf(Date.now());
   const yestK = dayKeyOf(Date.now() - 864e5);
 
-  // Date rule: khola order = create-date; final (Delivered/Cancel/Return) = status-change date.
-  // Tai aj delivered hole (gotokal order) "আজ"-te dekhabe. Date kokhono status lukay na.
-  const effTs = (o: Order) =>
-    (o.status === "Delivered" || o.status === "Cancelled" || o.status === "Returned") && o.statusTs
-      ? o.statusTs
-      : o.ts || 0;
+  // Sales Day rule (simple):
+  // - আজ = চলতি Sales Day-তে বানানো অর্ডার (salesDay.start → এখন), Delivered বাদে।
+  //   Sales Day close না হওয়া পর্যন্ত এখানেই থাকবে।
+  // - গতকাল = সবচেয়ে শেষে close হওয়া Sales Day-এর অর্ডার, Delivered বাদে।
+  // - ডেলিভারড = সব Delivered (auto-check/manual যেভাবেই হোক, এখানে move করবে)।
+  // - তাই আজ delivered হলেও "আজ"-তে আর দেখাবে না — শুধু ডেলিভারড ট্যাবে যাবে।
+  const openStart = db.salesDay?.start ?? 0;
+  const prevDay = (db.salesDays || [])[0];
+  const inOpen = (o: Order) => (o.ts || 0) >= openStart;
+  const inPrev = (o: Order) => {
+    if (prevDay) return (o.ts || 0) >= prevDay.start && (o.ts || 0) < prevDay.end;
+    // এখনো কোনো দিন close হয়নি — calendar গতকাল fallback
+    return dayKeyOf(o.ts) === yestK;
+  };
   const passDate = (o: Order) => {
     if (df === "all") return true;
-    const t = effTs(o);
-    if (!t) return false;
-    if (df === "today") return dayKeyOf(t) === todayK;
-    if (df === "yday") return dayKeyOf(t) === yestK;
+    if (df === "delivered") return o.status === "Delivered";
+    if (df === "today") return o.status !== "Delivered" && inOpen(o);
+    if (df === "yday") return o.status !== "Delivered" && inPrev(o);
     if (df === "custom" && customDate) {
       const [y, m, dd] = customDate.split("-").map(Number);
       if (!y || !m || !dd) return true;
-      return dayKeyOf(t) === `${y}-${m - 1}-${dd}`;
+      return dayKeyOf(o.ts) === `${y}-${m - 1}-${dd}`;
     }
     return true;
   };
@@ -921,34 +927,39 @@ export default function OrdersTab() {
     return hay.includes(q.trim().toLowerCase());
   };
 
-  const list = (db.orders || []).filter((o) => {
-    if (!o) return false;
-    if (!matchQ(o)) return false;
-    if (!passDate(o)) return false;
-    return true;
-  });
+  const list = (db.orders || [])
+    .filter((o) => {
+      if (!o) return false;
+      if (!matchQ(o)) return false;
+      if (!passDate(o)) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      // ডেলিভারড ট্যাবে সদ্য delivered আগে
+      if (df === "delivered") return (b.statusTs || b.ts || 0) - (a.statusTs || a.ts || 0);
+      return (b.ts || 0) - (a.ts || 0);
+    });
 
   const dateCounts = useMemo(() => {
     let today = 0,
-      yday = 0;
+      yday = 0,
+      delivered = 0;
     for (const o of db.orders || []) {
       if (!o || !matchQ(o)) continue;
-      const t = effTs(o);
-      if (!t) continue;
-      const k = dayKeyOf(t);
-      if (k === todayK) today++;
-      else if (k === yestK) yday++;
+      if (o.status === "Delivered") delivered++;
+      else if (inOpen(o)) today++;
+      else if (inPrev(o)) yday++;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    return { today, yday };
-  }, [db.orders, q]);
+    return { today, yday, delivered };
+  }, [db.orders, q, openStart, prevDay?.id]);
 
   const clearFilters = () => {
-    setDf("all");
+    setDf("today");
     setQ("");
     setCustomDate("");
   };
-  const filtersOn = df !== "all" || q.trim() !== "";
+  const filtersOn = df === "custom" || q.trim() !== "";
 
   const openNew = () => {
     setEditing(null);
@@ -1343,6 +1354,7 @@ export default function OrdersTab() {
         {[
           { id: "today", label: `আজ (${dateCounts.today})` },
           { id: "yday", label: `গতকাল (${dateCounts.yday})` },
+          { id: "delivered", label: `✅ ডেলিভারড (${dateCounts.delivered})` },
           { id: "all", label: "সব" },
         ].map((c) => (
           <Btn key={c.id} small color={df === c.id ? "pink" : "gray"} onClick={() => setDf(c.id)}>
@@ -1357,7 +1369,7 @@ export default function OrdersTab() {
             if (e.target.value) setDf("custom");
           }}
           className="rounded-[10px] border-[1.5px] border-pink-200 bg-white p-1.5 text-sm"
-          title="নির্দিষ্ট তারিখ"
+          title="নির্দিষ্ট তারিখ (বানানোর দিন)"
         />
         {df === "custom" && customDate ? (
           <small className="font-bold text-brand">{customDate}</small>
@@ -1368,6 +1380,13 @@ export default function OrdersTab() {
           </Btn>
         ) : null}
       </div>
+      <p className="mt-1 text-center text-[11px] text-gray-400">
+        {df === "today" && "🧾 আজ = চলতি Sales Day (close না হওয়া পর্যন্ত এখানেই থাকবে, Delivered বাদে)"}
+        {df === "yday" && "🕘 গতকাল = শেষ close হওয়া Sales Day (Delivered বাদে)"}
+        {df === "delivered" && "✅ auto-check/manual — delivered হলেই এখানে move করবে"}
+        {df === "all" && "📦 সব অর্ডার একসাথে"}
+        {df === "custom" && "📅 ওই তারিখে বানানো অর্ডার"}
+      </p>
       {autoMsg ? (
         <p className="mt-1 text-center text-[11px] text-gray-400">{autoMsg}</p>
       ) : (
