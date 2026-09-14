@@ -238,20 +238,13 @@ export default function ReportsTab() {
             </p>
           </Card>
 
-          <Card className="mt-3">
-            <h3 className="text-lg font-extrabold">📜 Sales Day হিস্ট্রি ({(db.salesDays || []).length}টা)</h3>
-            <p className="text-xs text-gray-500">গতকাল = সবচেয়ে উপরের বন্ধ Sales Day। সব হিসাব Sales Day অনুযায়ী।</p>
-            <div className="mt-1 max-h-[340px] overflow-auto">
-              {[...(db.salesDays || [])].map((d, idx) => (
-                <div
-                  key={d.id}
-                  className={`mt-2 rounded-2xl p-3 text-[15px] ${
-                    idx === 0 ? "border-2 border-green-500 bg-green-50" : "bg-pink-50"
-                  }`}
-                >
-                  <b className="text-base">
-                    {idx === 0 ? "🕘 গতকাল — " : ""}Day {dayNo.get(d.id) || "?"}:
-                  </b>{" "}
+          {(db.salesDays || []).length > 0 && (() => {
+            const d = (db.salesDays || [])[0];
+            return (
+              <Card className="mt-3">
+                <h3 className="text-lg font-extrabold">🕘 গতকালের Sales Day</h3>
+                <div className="mt-2 rounded-2xl border-2 border-green-500 bg-green-50 p-3 text-[15px]">
+                  <b className="text-base">Day {dayNo.get(d.id) || "?"}:</b>{" "}
                   <b>
                     {fmtDT(d.start)} → {fmtDT(d.end)}
                   </b>
@@ -264,10 +257,15 @@ export default function ReportsTab() {
                     কেনা ৳{d.cogs} + ডেলিভারি ৳{d.delivery}
                   </small>
                 </div>
-              ))}
-              {(db.salesDays || []).length === 0 && <Empty text="এখনো কোনো দিন close হয়নি" />}
-            </div>
-          </Card>
+              </Card>
+            );
+          })()}
+          {(db.salesDays || []).length === 0 && (
+            <Card className="mt-3">
+              <h3 className="text-lg font-extrabold">🕘 গতকালের Sales Day</h3>
+              <Empty text="এখনো কোনো দিন close হয়নি" />
+            </Card>
+          )}
         </div>
 
         <div className="mt-2">
