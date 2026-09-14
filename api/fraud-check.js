@@ -1,13 +1,17 @@
 // Vercel Serverless: Courier fraud lookup proxy.
 //
 // Source priority (prothom jeta pabe oitai):
-//  0) fraudbd ................. Vercel env FRAUDBD_API_KEY thakle (real multi-courier + rating)
-//  1) Steadfast portal ........ Vercel env STEADFAST_PORTAL_EMAIL/PASSWORD thakle
+//  0) bdcourier ............ Vercel env BDCOURIER_API_KEY thakle (official multi-courier + risk_verdict)
+//     POST https://api.bdcourier.com/courier-check {phone} + Bearer KEY
+//     Per-shop key chaile client body-te {bdcourierKey} pathate pare (SetupTab theke save hoy)
+//  1) fraudbd ................ Vercel env FRAUDBD_API_KEY thakle (real multi-courier + rating)
+//  2) Steadfast portal ........ Vercel env STEADFAST_PORTAL_EMAIL/PASSWORD thakle
 //     (dashboard-er nijer endpoint use kore — nijer account diye login; key kokhono browser e jay na)
-//  2) Free lookup ............. key lage na (coverage kom hote pare)
+//  3) Free lookup ............. key lage na (coverage kom hote pare)
 //
-// Client: POST /api/fraud-check {phone:"01XXXXXXXXX"}
-//   -> 200 {ok:true, source, total, delivered, cancelled, rate, couriers:[...], reports:[...], portalNote}
+// Client: POST /api/fraud-check {phone:"01XXXXXXXXX", bdcourierKey?: "..."}
+//   -> 200 {ok:true, source, total, delivered, cancelled, rate, couriers:[...], reports:[...], risk_verdict, portalNote}
+// Env: BDCOURIER_API_KEY (notun dashboard theke copy kore Vercel env-e bosan, tarpor Redeploy)
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -15,12 +19,17 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST only' });
 
-  const phone = String(((req.body || {}).phone || '')).replace(/[^0-9]/g, '');
+  const body = req.body || {};
+  const phone = String(body.phone || '').replace(/[^0-9]/g, '');
   if (!/^01\d{9}$/.test(phone)) return res.status(400).json({ ok: false, error: 'bad phone' });
 
   const UA = 'Mozilla/5.0 MiniPop-SaaS';
   const num = (v) => {
     const n = parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10);
+    return isNaN(n) ? 0 : n;
+  };
+  const numF = (v) => {
+    const n = parseFloat(String(v ?? '').replace(/[^0-9.]/g, ''));
     return isNaN(n) ? 0 : n;
   };
   const rateOf = (raw, delivered, total) => {
@@ -36,16 +45,120 @@ export default async function handler(req, res) {
     rate: rateOf(rateRaw, num(delivered), num(orders)),
     rating: String(rating || ''),
   });
-  const normCourier = (name, orders, delivered, cancelled, rateRaw, rating) => ({
-    name: String(name || 'Courier'),
-    orders: num(orders),
-    delivered: num(delivered),
-    cancelled: num(cancelled),
-    rate: rateOf(rateRaw, num(delivered), num(orders)),
-    rating: String(rating || ''),
-  });
 
-  // ---------- 0) fraudbd (key thakle) ----------
+  const fetchTimeout = (url, opts, ms) => {
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), ms || 10000);
+    return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(to));
+  };
+
+  let portalNote = '';
+  let portalErr = '';
+  let bdcourierErr = '';
+
+  // ---------- 0) BD Courier (official) ----------
+  try {
+    const bdKey = (
+      process.env.BDCOURIER_API_KEY ||
+      process.env.BD_COURIER_API_KEY ||
+      process.env.BDCOURIER_KEY ||
+      body.bdcourierKey ||
+      body.bdCourierKey ||
+      body.apiKey ||
+      ''
+    ).toString().trim();
+    if (bdKey) {
+      let r;
+      try {
+        r = await fetchTimeout(
+          'https://api.bdcourier.com/courier-check',
+          {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: 'Bearer ' + bdKey,
+              'User-Agent': UA,
+              Accept: 'application/json',
+            },
+            body: JSON.stringify({ phone }),
+          },
+          10000
+        );
+      } catch (e) {
+        bdcourierErr = 'network: ' + String(e && e.message ? e.message : e).slice(0, 80);
+        r = null;
+      }
+      if (r) {
+        const j = await r.json().catch(() => ({}));
+        if (r.ok && j && j.status === 'success' && j.data) {
+          const d = j.data || {};
+          const summary = d.summary || {};
+          const total = num(summary.total_parcel);
+          const delivered = num(summary.success_parcel);
+          const cancelled = num(summary.cancelled_parcel);
+          const rate = numF(summary.success_ratio);
+          const couriers = [];
+          for (const k of Object.keys(d)) {
+            if (k === 'summary') continue;
+            const v = d[k] || {};
+            if (!v || typeof v !== 'object' || v.total_parcel == null) continue;
+            const o = normCourier(
+              v.name || k,
+              v.total_parcel,
+              v.success_parcel,
+              v.cancelled_parcel,
+              v.success_ratio,
+              ''
+            );
+            // short report-e sudhu record-ache emon courier (0 parcel bad)
+            if (o.orders > 0) couriers.push(o);
+          }
+          couriers.sort((a, b) => b.orders - a.orders);
+          const rv = j.risk_verdict || null;
+          const risk_verdict = rv
+            ? {
+                level: String(rv.level || ''),
+                label: String(rv.label || ''),
+                action: String(rv.action || ''),
+                color: String(rv.color || ''),
+                reasons: Array.isArray(rv.reasons) ? rv.reasons.map((x) => String(x).slice(0, 160)) : [],
+              }
+            : null;
+          const reports = Array.isArray(j.reports)
+            ? j.reports
+                .filter((x) => x && (x.title || x.detail))
+                .slice(0, 5)
+                .map((x) => ({
+                  title: String(x.title || x.label || 'report').slice(0, 80),
+                  detail: String(x.detail || x.message || '').slice(0, 140),
+                }))
+            : [];
+          return res.status(200).json({
+            ok: true,
+            source: 'bdcourier',
+            total,
+            delivered,
+            cancelled,
+            rate,
+            couriers: couriers.slice(0, 7),
+            reports,
+            risk_verdict,
+          });
+        } else {
+          const msg = String((j && (j.message || j.error)) || ('HTTP ' + r.status)).slice(0, 140);
+          bdcourierErr = msg;
+          // 401 = key vul/expired — niche fallback-e jabe, kintu karon ta mone rakho
+          if (/invalid|unauth|token|401|403/i.test(msg)) {
+            portalNote = 'BD Courier key: ' + msg.slice(0, 80) + ' (SetupTab-e notun key bosan)';
+          }
+        }
+      }
+    }
+  } catch (e) {
+    bdcourierErr = String((e && e.message) || e).slice(0, 100);
+  }
+
+  // ---------- 1) fraudbd (key thakle) ----------
   try {
     const fbKey = process.env.FRAUDBD_API_KEY;
     if (fbKey) {
@@ -76,16 +189,15 @@ export default async function handler(req, res) {
         c = num(ts.cancel);
       }
       if (couriers.length || t) {
-        return res.status(200).json({ ok: true, source: 'fraudbd', total: t, delivered: d, cancelled: c, rate: rateOf('', d, t), couriers, reports: [] });
+        return res.status(200).json({ ok: true, source: 'fraudbd', total: t, delivered: d, cancelled: c, rate: rateOf('', d, t), couriers, reports: [], bdcourierErr: bdcourierErr || undefined, portalNote: portalNote || undefined });
       }
     }
   } catch {}
 
-  // ---------- 1) Steadfast portal (dashboard-er endpoint, env login thakle) ----------
+  // ---------- 2) Steadfast portal (dashboard-er endpoint, env login thakle) ----------
   // Warm instance-e session reuse hoy; na hole proti bar login (2-4 sec lagte pare).
   let portalJar = globalThis.__steadfastPortalJar || null;
   let portalTried = false;
-  let portalNote = '';
   try {
     const email = process.env.STEADFAST_PORTAL_EMAIL;
     const password = process.env.STEADFAST_PORTAL_PASSWORD;
@@ -183,6 +295,7 @@ export default async function handler(req, res) {
               rate: rateOf('', delivered, total),
               couriers: total ? [{ name: 'Steadfast', orders: total, delivered, cancelled, rate: rateOf('', delivered, total), rating: frauds ? `${frauds} fraud flag` : '' }] : [],
               reports,
+              bdcourierErr: bdcourierErr || undefined,
             });
           }
           // portal login thik, kintu number-e record nai — free aggregator-e dekho
@@ -192,19 +305,19 @@ export default async function handler(req, res) {
   } catch (e) {
     globalThis.__steadfastPortalJar = null;
     // niche free lookup-e porbe; karon ta error-e thakbe jodi free-o fail kore
-    var portalErr = String((e && e.message) || e).slice(0, 100);
-    if (portalTried) portalNote = portalErr;
+    portalErr = String((e && e.message) || e).slice(0, 100);
+    if (portalTried && !portalNote) portalNote = portalErr;
   }
 
-  // ---------- 2) Free lookup ----------
-  async function lookup(body) {
+  // ---------- 3) Free lookup ----------
+  async function lookup(lookupBody) {
     const ctrl = new AbortController();
     const to = setTimeout(() => ctrl.abort(), 9000);
     try {
       const r = await fetch('https://elitemart.com.bd/fraud-check/lookup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'User-Agent': UA, Accept: 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify(lookupBody),
         signal: ctrl.signal,
       });
       const j = await r.json().catch(() => ({}));
@@ -226,7 +339,10 @@ export default async function handler(req, res) {
     }
     if (!succeeded(j)) {
       const msg = String((j && (j.message || j.error)) || '').slice(0, 120) || ('upstream ' + http);
-      const extra = typeof portalErr !== 'undefined' && portalErr ? ` (portal: ${portalErr})` : '';
+      const extraParts = [];
+      if (bdcourierErr) extraParts.push('bdcourier: ' + bdcourierErr);
+      if (portalErr) extraParts.push('portal: ' + portalErr);
+      const extra = extraParts.length ? ` (${extraParts.join(' | ')})` : '';
       return res.status(502).json({ ok: false, error: 'courier server: ' + msg + extra });
     }
     const d = (j && (j.data || j.result || {})) || {};
@@ -253,9 +369,12 @@ export default async function handler(req, res) {
       }
     }
     const rate = rateOf(d.delivery_rate ?? d.success_rate, delivered, total);
-    return res.status(200).json({ ok: true, source: 'free', total, delivered, cancelled, rate, couriers, reports: [], portalNote: portalNote || undefined });
+    return res.status(200).json({ ok: true, source: 'free', total, delivered, cancelled, rate, couriers, reports: [], bdcourierErr: bdcourierErr || undefined, portalNote: portalNote || undefined });
   } catch (e) {
-    const extra = typeof portalErr !== 'undefined' && portalErr ? ` (portal: ${portalErr})` : '';
+    const extraParts = [];
+    if (bdcourierErr) extraParts.push('bdcourier: ' + bdcourierErr);
+    if (typeof portalErr !== 'undefined' && portalErr) extraParts.push('portal: ' + portalErr);
+    const extra = extraParts.length ? ` (${extraParts.join(' | ')})` : '';
     return res.status(502).json({ ok: false, error: 'lookup failed: ' + String(e).slice(0, 120) + extra });
   }
 }
