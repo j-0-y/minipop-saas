@@ -17,6 +17,10 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.status(200).end();
+  // Browser-e khulle deployment check (GET = diagnostic, POST = asol check)
+  if (req.method === 'GET') {
+    return res.status(200).json({ ok: true, service: 'fraud-check', method: 'POST', hint: 'POST {phone} pathan. Eita dekhle backend live ache.' });
+  }
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST only' });
 
   const body = req.body || {};
