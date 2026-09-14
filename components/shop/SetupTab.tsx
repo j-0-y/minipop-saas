@@ -134,6 +134,101 @@ function TeamCard() {
   );
 }
 
+function BdCourierCard() {
+  const { db, mutate, pushNow } = useShop();
+  const [key, setKey] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const c = (db.settings as { bdcourier?: { key: string } } | undefined)?.bdcourier?.key;
+    if (c) {
+      setKey(c);
+      try {
+        localStorage.setItem("bdcourier_key", c);
+      } catch {}
+      return;
+    }
+    try {
+      const l = localStorage.getItem("bdcourier_key") || "";
+      if (l) setKey(l);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [(db.settings as { bdcourier?: { key: string } } | undefined)?.bdcourier?.key]);
+  const save = () => {
+    const k = key.trim();
+    if (!k) {
+      alert("BD Courier API Key দিন (dashboard → API Documentation থেকে copy)");
+      return;
+    }
+    try {
+      localStorage.setItem("bdcourier_key", k);
+    } catch {}
+    mutate((d) => {
+      d.settings = d.settings || {};
+      (d.settings as { bdcourier?: { key: string } }).bdcourier = { key: k };
+    });
+    setTimeout(() => pushNow(), 300);
+    setMsg("✅ সেভ হয়েছে — সব device-e auto যাবে!");
+  };
+  const test = async () => {
+    const k = key.trim();
+    if (!k) {
+      alert("আগে API Key বসান");
+      return;
+    }
+    const ph = prompt("Test phone (11 digit, 01XXXXXXXXX):", "01705028098") || "";
+    if (!/^01\d{9}$/.test(ph.trim())) {
+      alert("11 digit নম্বর দিন");
+      return;
+    }
+    setBusy(true);
+    setMsg("⏳ চেক হচ্ছে...");
+    try {
+      const r = await fetch("/api/fraud-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: ph.trim(), bdcourierKey: k }),
+        cache: "no-store",
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && (j as { ok?: boolean }).ok) {
+        const jj = j as { total?: number; rate?: number; source?: string };
+        setMsg(`✅ Connected! মোট ${jj.total} • সফল ${jj.rate}% (via ${jj.source})`);
+      } else {
+        setMsg(`❌ হয়নি: ${String((j as { error?: string; message?: string }).error || (j as { message?: string }).message || r.status).slice(0, 120)}`);
+      }
+    } catch (e) {
+      setMsg(`❌ network: ${String(e).slice(0, 100)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card className="mt-3 border-2 border-green-200">
+      <h3 className="font-bold">🛡️ Fraud Check (BD Courier)</h3>
+      <p className="text-xs text-gray-500">
+        BD Courier dashboard → API Documentation থেকে API Key copy করে বসান। অর্ডারে 11-digit নম্বর দিলেই auto report আসবে।
+      </p>
+      <input
+        className={inputCls}
+        placeholder="API Key (Bearer ...)"
+        type="password"
+        value={key}
+        onChange={(e) => setKey(e.target.value.trim())}
+      />
+      <div className="flex gap-1.5">
+        <Btn small color="blue" onClick={save}>
+          💾 সেভ
+        </Btn>
+        <Btn small color="green" onClick={test}>
+          {busy ? "⏳..." : "🔍 Test"}
+        </Btn>
+      </div>
+      {msg && <div className="mt-1 text-sm">{msg}</div>}
+    </Card>
+  );
+}
+
 export default function SetupTab() {
   const { db, mutate, pushNow, cloudMsg } = useShop();
   const { userEmail, role, shopId, logout } = useAuth();
@@ -281,6 +376,8 @@ export default function SetupTab() {
         </div>
         {bal && <div className="mt-1 text-sm">{bal}</div>}
       </Card>
+
+      <BdCourierCard />
 
       <Card className="mt-3 border-2 border-orange-200">
         <h3 className="font-bold">🚚 ডেলিভারি চার্জ সেটিং</h3>

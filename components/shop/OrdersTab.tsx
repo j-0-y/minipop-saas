@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import { useAuth } from "@/hooks/useAuth";
-import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError } from "@/lib/api";
+import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError, fraudCheck } from "@/lib/api";
+import type { FraudReport } from "@/lib/api";
 import {
   uid,
   todayBn,
@@ -121,6 +122,124 @@ function QuickReply() {
         </div>
       ))}
     </Card>
+  );
+}
+
+/* ---------------- Fraud check (BD Courier) ----------------
+   11-digit phone হলেই auto call -> short report.
+   Server proxy (/api/fraud-check) key লুকিয়ে রাখে, browser-e key যায় না. */
+function FraudBox({ phone }: { phone: string }) {
+  const [st, setSt] = useState<"idle" | "loading" | "ok" | "fail">("idle");
+  const [rep, setRep] = useState<FraudReport | null>(null);
+  const [tick, setTick] = useState(0);
+  const cache = useRef<Map<string, FraudReport>>(new Map());
+  const seq = useRef(0);
+  const p = (phone || "").trim();
+  const valid = /^01\d{9}$/.test(p);
+
+  useEffect(() => {
+    if (!valid) {
+      setSt("idle");
+      setRep(null);
+      return;
+    }
+    const hit = cache.current.get(p);
+    if (hit) {
+      setRep(hit);
+      setSt("ok");
+      return;
+    }
+    const id = ++seq.current;
+    setSt("loading");
+    const t = setTimeout(async () => {
+      try {
+        const r = await fraudCheck(p);
+        if (seq.current !== id) return;
+        if (r) {
+          cache.current.set(p, r);
+          setRep(r);
+          setSt("ok");
+        } else {
+          setRep(null);
+          setSt("fail");
+        }
+      } catch {
+        if (seq.current === id) {
+          setRep(null);
+          setSt("fail");
+        }
+      }
+    }, 600);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p, valid, tick]);
+
+  if (!valid) return null;
+  if (st === "loading")
+    return (
+      <div className="mt-1 rounded-xl border border-gray-200 bg-gray-50 p-2 text-[13px] text-gray-500">
+        ⏳ ফ্রড চেক হচ্ছে... ({p})
+      </div>
+    );
+  if (st === "fail")
+    return (
+      <div className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50 p-2 text-[13px]">
+        <span>⚠️ ফ্রড চেক হয়নি (key/net চেক করুন)</span>
+        <button
+          className="flex-none rounded-lg bg-gray-200 px-2 py-1 text-xs font-bold active:scale-95"
+          onClick={() => {
+            cache.current.delete(p);
+            setTick((t) => t + 1);
+          }}
+        >
+          ↻ আবার
+        </button>
+      </div>
+    );
+  if (st !== "ok" || !rep) return null;
+
+  const rv = rep.risk_verdict || null;
+  const color = (rv?.color || rv?.level || "").toLowerCase();
+  const isGreen = color.includes("green") || color.includes("safe");
+  const isRed = color.includes("red") || color.includes("danger") || color.includes("high");
+  const boxCls = isGreen
+    ? "border-green-200 bg-green-50"
+    : isRed
+      ? "border-red-200 bg-red-50"
+      : "border-yellow-200 bg-yellow-50";
+  const badge = rv?.label || (rep.rate >= 80 ? "Safe" : rep.rate >= 50 ? "সতর্ক" : "ঝুঁকি");
+  const badgeIcon = isGreen ? "✅" : isRed ? "🚨" : "⚠️";
+  const tops = (rep.couriers || []).filter((c) => c.orders > 0).slice(0, 4);
+
+  return (
+    <div className={`mt-1 rounded-xl border p-2 text-[13px] ${boxCls}`}>
+      <div className="flex items-center justify-between gap-2">
+        <b>
+          {badgeIcon} {badge}
+          {rv?.action ? <span className="font-normal text-gray-600"> • {rv.action}</span> : null}
+        </b>
+        <button
+          className="flex-none rounded-lg bg-white/70 px-2 py-0.5 text-xs text-gray-500 active:scale-95"
+          title="আবার চেক"
+          onClick={() => {
+            cache.current.delete(p);
+            setTick((t) => t + 1);
+          }}
+        >
+          ↻
+        </button>
+      </div>
+      <div className="mt-0.5">
+        📦 {rep.total} • ✅ {rep.delivered} • ❌ {rep.cancelled} • সফল {rep.rate}%
+      </div>
+      {rv?.reasons?.length ? <div className="text-xs text-gray-600">💡 {rv.reasons[0]}</div> : null}
+      {tops.length > 0 && (
+        <div className="mt-0.5 text-xs text-gray-600">
+          {tops.map((c) => `${c.name} ${c.orders} (✅${c.delivered} ${c.rate}%)`).join(" • ")}
+        </div>
+      )}
+      {rep.portalNote ? <div className="mt-0.5 text-[11px] text-gray-400">{rep.portalNote}</div> : null}
+    </div>
   );
 }
 
@@ -619,6 +738,7 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             ))}
           </select>
         </div>
+        <FraudBox phone={phone} />
         <textarea
           className={inputCls}
           rows={2}
