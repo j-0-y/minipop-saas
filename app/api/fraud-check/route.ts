@@ -27,6 +27,16 @@ export async function OPTIONS() {
   return new NextResponse(null, { status: 200, headers: corsHeaders });
 }
 
+// Browser-e khulle deployment check (GET = diagnostic, POST = asol check)
+export async function GET() {
+  return ok({
+    ok: true,
+    service: "fraud-check",
+    method: "POST",
+    hint: "POST {phone} pathan. Eita dekhle backend live ache.",
+  });
+}
+
 const num = (v: unknown) => {
   const n = parseInt(String(v ?? "").replace(/[^0-9]/g, ""), 10);
   return isNaN(n) ? 0 : n;
