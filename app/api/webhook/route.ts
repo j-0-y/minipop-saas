@@ -79,7 +79,9 @@ export async function POST(req: NextRequest) {
   const svc = process.env.SUPABASE_SERVICE_KEY;
   if (!base || !svc) {
     console.error("[webhook] missing SUPABASE_URL/SERVICE_KEY env");
-    return ok({ status: "error", message: "server env missing" }, 500);
+    // PERMANENT FIX: env missing হলেও 500 দিও না — Steadfast pause-loop হবে।
+    // 200 দিয়ে ack করো, Vercel log দেখে env বসাও।
+    return ok({ status: "success", message: "Webhook received successfully.", persisted: false });
   }
 
   let shop =
@@ -116,12 +118,23 @@ export async function POST(req: NextRequest) {
       owner = null;
     }
 
-    const r = await fetch(`${base}/rest/v1/shop_events`, {
-      method: "POST",
-      headers: { ...H, Prefer: "return=minimal" },
-      body: JSON.stringify({
-        shop_id: shop,
-        owner_id: owner,
+    // PERMANENT FIX: schema-cache / missing-column হলেও Steadfast-কে 500 দিও না।
+    // Full payload -> error message থেকে missing column বাদ দিয়ে retry -> minimal fallback.
+    // ভবিষ্যতে নতুন column যোগ হলেও pause-loop হবে না।
+    const fullPayload: Record<string, unknown> = {
+      shop_id: shop,
+      owner_id: owner,
+      notification_type,
+      invoice,
+      consignment_id,
+      status,
+      cod_amount: num(b["cod_amount"] ?? b["codAmount"] ?? 0),
+      delivery_charge: num(b["delivery_charge"] ?? b["deliveryCharge"] ?? 0),
+      tracking_message,
+      provider_updated_at,
+      ts: Date.now(),
+      // raw backup: 'data' column থাকলে পুরো event টিকে যাবে
+      data: {
         notification_type,
         invoice,
         consignment_id,
@@ -130,13 +143,73 @@ export async function POST(req: NextRequest) {
         delivery_charge: num(b["delivery_charge"] ?? b["deliveryCharge"] ?? 0),
         tracking_message,
         provider_updated_at,
-        ts: Date.now(),
-      }),
-    });
-    if (!r.ok) throw new Error("supabase: " + (await r.text()).slice(0, 200));
-    return ok({ status: "success", message: "Webhook received successfully." });
+        raw: b,
+      },
+    };
+
+    const insertResilient = async (payload: Record<string, unknown>) => {
+      let body: Record<string, unknown> = { ...payload };
+      // owner null হলে uuid column-এ পাঠানো safe, কিন্তু কিছু schema-তে error দেয় — প্রয়োজনে নিচে strip হবে
+      for (let attempt = 0; attempt < 15; attempt++) {
+        const r = await fetch(`${base}/rest/v1/shop_events`, {
+          method: "POST",
+          headers: { ...H, Prefer: "return=minimal" },
+          body: JSON.stringify(body),
+        });
+        if (r.ok) return { ok: true as const, stripped: attempt > 0, keys: Object.keys(body) };
+        const txt = (await r.text()).slice(0, 500);
+        // PostgREST schema-cache error: Could not find the 'xxx' column of 'shop_events' in the schema cache
+        const m =
+          txt.match(/Could not find the '([^']+)' column/i) ||
+          txt.match(/column "?([a-zA-Z_][a-zA-Z0-9_]*)"? does not exist/i);
+        const missing = m?.[1];
+        if (missing && missing in body) {
+          console.warn(`[webhook] missing column '${missing}', stripping + retry (${attempt + 1})`);
+          delete body[missing];
+          continue;
+        }
+        // uuid type mismatch (যেমন owner_id-তে খালি string): column বাদ দিয়ে retry
+        if (/invalid input syntax for (type )?uuid/i.test(txt)) {
+          if ("owner_id" in body) {
+            console.warn("[webhook] uuid syntax error, dropping owner_id + retry");
+            delete body["owner_id"];
+            continue;
+          }
+        }
+        throw new Error("supabase: " + txt.slice(0, 200));
+      }
+      throw new Error("supabase: too many missing columns");
+    };
+
+    try {
+      const ins = await insertResilient(fullPayload);
+      return ok({
+        status: "success",
+        message: "Webhook received successfully.",
+        persisted: true,
+        ...(ins.stripped ? { degraded: true } : {}),
+      });
+    } catch (dbErr) {
+      console.error("[webhook] DB persist failed (ack 200 to avoid Steadfast pause):", dbErr);
+      // Last resort minimal: শুধু shop_id + invoice + status দিয়ে আরেকবার চেষ্টা
+      try {
+        const mini: Record<string, unknown> = { shop_id: shop, invoice, status, ts: Date.now() };
+        await insertResilient(mini);
+        return ok({ status: "success", message: "Webhook received successfully.", persisted: true, degraded: true });
+      } catch (e2) {
+        console.error("[webhook] minimal insert also failed:", e2);
+        // তবুও 200 — নাহলে 94 fail -> 24h pause আবার হবে। Event হারালে Vercel log-এ থাকবে।
+        return ok({
+          status: "success",
+          message: "Webhook received successfully.",
+          persisted: false,
+          warning: String(dbErr).slice(0, 200),
+        });
+      }
+    }
   } catch (e) {
     console.error(e);
-    return ok({ status: "error", message: String(e).slice(0, 300) }, 500);
+    // PERMANENT FIX: কোনো অবস্থাতেই 500 না — Steadfast non-200 = failure + auto-pause
+    return ok({ status: "success", message: "Webhook received successfully.", persisted: false });
   }
 }
