@@ -285,6 +285,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             d.moves.unshift({ id: uid(), date: todayBn(), text: `↩️ ক্যানসেল ${o.id} — ফেরত আসছে (+${n}) (auto)` });
             note = { title: "⚠️ ক্যানসেল", body: `${o.id}: ${n} pcs ফেরত আসছে` };
           }
+        } else if (s.includes("partial") && !already) {
+          // partial delivery: kichu mal ferot aste pare — auto stock barano jabe NA (hate pawar age na).
+          // ↩️ ফেরত view-te checkbox diye tulte hobe.
+          o.partial = true;
+          d.moves.unshift({ id: uid(), date: todayBn(), text: `↩️ Partial ${o.id} (${st}) — ফেরত মাল টিক দিয়ে তুলুন` });
+          note = { title: "↩️ Partial delivery", body: `${o.id}: কিছু মাল ফেরত আসতে পারে — টিক দিয়ে তুলুন` };
         } else if ((o.status === "Pending" || o.status === "Packed") && st) {
           o.status = "Shipped";
         }
