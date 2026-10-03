@@ -66,6 +66,10 @@ export interface Order {
   statusTs?: number;
   lastMsg?: string;
   incoming?: OrderItem[] | null;
+  /** partial delivery flag — kichu mal ferot aste pare (checkbox diye tulte hoy) */
+  partial?: boolean;
+  /** partial theke hate-peye stock-e tola items (double-add atkate) */
+  receivedBack?: OrderItem[];
   status: OrderStatus;
   payment: string;
   note?: string;
@@ -139,7 +143,6 @@ export interface Settings {
     outside: ShipZone;
   };
   steadfast?: { key: string; secret: string; base: string };
-  bdcourier?: { key: string };
 }
 
 export interface ShopData {
