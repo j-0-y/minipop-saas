@@ -928,11 +928,11 @@ export default function OrdersTab() {
     return hay.includes(q.trim().toLowerCase());
   };
 
-  // ফেরত-বাকি: cancel+incoming pending, ba partial flag (hate-pawa baki)
+  // ফেরত-বাকি: cancel+incoming pending, ba partial flag (dismissed bad — user boleche ar asbe na)
   const isRetPending = (o: Order) =>
     !!o &&
     ((o.status === "Cancelled" && (o.incoming || []).length > 0) ||
-      (!!o.partial && o.status !== "Cancelled" && o.status !== "Returned"));
+      (!!o.partial && !o.partialDismissed && o.status !== "Cancelled" && o.status !== "Returned"));
 
   const list = (db.orders || []).filter((o) => {
     if (!o) return false;
@@ -1083,7 +1083,10 @@ export default function OrdersTab() {
             .reduce((a, r) => a + (+r.qty || 0), 0);
           return got >= (+it.qty || 0);
         });
-        if (covered) x.partial = false;
+        if (covered) {
+          x.partial = false;
+          x.partialDismissed = true; // sob tola sesh — ar flag tulbe na
+        }
       }
       d.moves.unshift({
         id: `${Date.now()}r${Math.random().toString(36).slice(2, 6)}`,
@@ -1100,10 +1103,13 @@ export default function OrdersTab() {
   };
 
   const dismissPartial = async (o: Order) => {
-    if (!confirm("আর কিছু ফেরত আসবে না? (list থেকে সরবে)")) return;
+    if (!confirm("আর কিছু ফেরত আসবে না? (list থেকে স্থায়ীভাবে সরবে)")) return;
     await mutateAndSync((d) => {
       const x = d.orders.find((y) => y.id === o.id);
-      if (x) x.partial = false;
+      if (x) {
+        x.partial = false;
+        x.partialDismissed = true; // auto-check ar tulbe na
+      }
     });
   };
 
@@ -1179,8 +1185,11 @@ export default function OrdersTab() {
         else restoreInto(dd, x.items);
         x.status = "Cancelled";
       } else if (s.includes("partial") && x.status !== "Cancelled" && x.status !== "Returned") {
-        x.partial = true;
-        dd.moves.unshift({ id: `${Date.now()}p`, date: new Date().toLocaleString("bn-BD"), text: `↩️ Partial ${x.id} (${d}) — ফেরত মাল টিক দিয়ে তুলুন` });
+        // dismissed thakle ar tulbo na (user boleche ar asbe na)
+        if (!x.partial && !x.partialDismissed) {
+          x.partial = true;
+          dd.moves.unshift({ id: `${Date.now()}p`, date: new Date().toLocaleString("bn-BD"), text: `↩️ Partial ${x.id} (${d}) — ফেরত মাল টিক দিয়ে তুলুন` });
+        }
       } else if (x.status === "Pending" || x.status === "Packed") x.status = "Shipped";
     });
     alert(`📡 ${o.id}: ${d}`);
@@ -1353,7 +1362,12 @@ export default function OrdersTab() {
           next = "Shipped";
         }
         const partialHit =
-          s.includes("partial") && prev !== "Cancelled" && prev !== "Returned" && next !== "Delivered" && next !== "Cancelled";
+          s.includes("partial") &&
+          prev !== "Cancelled" &&
+          prev !== "Returned" &&
+          next !== "Delivered" &&
+          next !== "Cancelled" &&
+          !o.partialDismissed;
         const movedText =
           next === "Delivered" && prev !== "Delivered"
             ? `✅ ডেলিভারড ${o.id} (auto-check) — ৳${codOf(o)}`
