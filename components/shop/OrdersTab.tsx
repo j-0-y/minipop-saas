@@ -898,18 +898,23 @@ export default function OrdersTab() {
   const todayK = dayKeyOf(Date.now());
   const yestK = dayKeyOf(Date.now() - 864e5);
 
-  // Date rule: khola order = create-date; final (Delivered/Cancel/Return) = status-change date.
-  // Tai aj delivered hole (gotokal order) "আজ"-te dekhabe. Date kokhono status lukay na.
-  const effTs = (o: Order) =>
-    (o.status === "Delivered" || o.status === "Cancelled" || o.status === "Returned") && o.statusTs
-      ? o.statusTs
-      : o.ts || 0;
+  // Date rule: AAJ = cholti sales day-te banano order (status jai hok).
+  // Gotokal = sesh-bondho din. Date kokhono status lukay na.
+  const nowTs = Date.now();
+  const openStart = db.salesDay?.start ?? 0;
+  const lastClosed = (db.salesDays || [])[0] || null;
   const passDate = (o: Order) => {
     if (df === "all") return true;
-    const t = effTs(o);
+    const t = o.ts || 0;
     if (!t) return false;
-    if (df === "today") return dayKeyOf(t) === todayK;
-    if (df === "yday") return dayKeyOf(t) === yestK;
+    if (df === "today") {
+      if (!openStart) return dayKeyOf(t) === todayK; // sales day ekhono kholeni
+      return t >= openStart && t <= nowTs;
+    }
+    if (df === "yday") {
+      if (lastClosed) return t >= lastClosed.start && t < lastClosed.end;
+      return dayKeyOf(t) === yestK;
+    }
     if (df === "custom" && customDate) {
       const [y, m, dd] = customDate.split("-").map(Number);
       if (!y || !m || !dd) return true;
@@ -945,15 +950,18 @@ export default function OrdersTab() {
       yday = 0;
     for (const o of db.orders || []) {
       if (!o || !matchQ(o)) continue;
-      const t = effTs(o);
+      const t = o.ts || 0;
       if (!t) continue;
-      const k = dayKeyOf(t);
-      if (k === todayK) today++;
-      else if (k === yestK) yday++;
+      const inToday = openStart ? t >= openStart && t <= nowTs : dayKeyOf(t) === todayK;
+      const inYday = lastClosed
+        ? t >= lastClosed.start && t < lastClosed.end
+        : dayKeyOf(t) === yestK;
+      if (inToday) today++;
+      else if (inYday) yday++;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     return { today, yday };
-  }, [db.orders, q]);
+  }, [db.orders, q, openStart, lastClosed]);
 
   const clearFilters = () => {
     setDf("all");
@@ -1162,7 +1170,10 @@ export default function OrdersTab() {
       x.liveUpdate = new Date().toLocaleString("bn-BD");
       x.statusTs = Date.now();
       const s = String(d).toLowerCase();
-      if (s.includes("deliver") && !s.includes("partial") && x.status !== "Delivered") x.status = "Delivered";
+      if (s.includes("deliver") && !s.includes("partial")) {
+        if (x.status !== "Delivered") x.status = "Delivered";
+        x.partial = false; // full deliver confirm — partial flag ar dorkar nai
+      }
       else if ((s.includes("cancel") || s.includes("return")) && x.status !== "Cancelled" && x.status !== "Returned") {
         if (x.steadfastId) x.incoming = JSON.parse(JSON.stringify(x.items || []));
         else restoreInto(dd, x.items);
@@ -1355,6 +1366,7 @@ export default function OrdersTab() {
           x.statusTs = Date.now();
           if (next === "Delivered" && x.status !== "Delivered") {
             x.status = "Delivered";
+            x.partial = false; // full deliver confirm — partial flag ar dorkar nai
           } else if (next === "Cancelled" && x.status !== "Cancelled" && x.status !== "Returned") {
             if (x.steadfastId) {
               x.incoming = JSON.parse(JSON.stringify(x.items || []));
@@ -1381,13 +1393,13 @@ export default function OrdersTab() {
             });
           }
         });
-        if (next !== prev || partialHit) {
+        if (next !== prev || (partialHit && !o.partial)) {
           changed++;
           if (next === "Delivered") notify("✅ ডেলিভারড (auto)", `${o.id} • ৳${codOf(o)}`);
           else if (next === "Cancelled") {
             const n = (o.items || []).reduce((a, t) => a + (+t.qty || 0), 0);
             notify("⚠️ ক্যানসেল (auto)", `${o.id}: ${n} pcs ফেরত আসছে`);
-          } else if (partialHit) {
+          } else if (partialHit && !o.partial) {
             notify("↩️ Partial delivery (auto)", `${o.id}: ফেরত মাল টিক দিয়ে তুলুন`);
           }
         }
