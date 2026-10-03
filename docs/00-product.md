@@ -121,7 +121,9 @@ view-te sob ferot-baki ek jaygay (khonja lagena, tarikh ignore) → item-e **ট
 diye `📥 পেয়েছি` → SUDHU tick-dewa stock-e + baki incoming-e thake; sob sesh
 hole Returned. Partial delivery (`partial` flag: webhook/track/auto-check set
 kore) → order-ei checkbox + `receivedBack` record (double-add impossible) +
-`আর বাকি নেই` dismiss. Double-restore guard + statusTs ache — soriyo na.
+`আর বাকি নেই` dismiss **(স্থায়ী — `partialDismissed`, auto-check/webhook/track
+ar tulbe na; full-deliver confirm holeo auto-clear)**. Double-restore guard +
+statusTs ache — soriyo na.
 
 ---
 
@@ -147,7 +149,7 @@ Live Track, Steadfast-e pathan, return-request (CID thakle), edit (owner),
 reply-copy, delete (owner, durable). **Filter sudhu date diye: আজ/গতকাল/নির্দিষ্ট
 তারিখ/সব (+search + ✕ Clear)** — date kokhono status lukay na. Card-e per-item
 selling price (`@৳`) soho.
-**Date rule:** khola order = create-date; Delivered/Cancelled/Returned = status-change date (`statusTs`, sob status-change path-e set hoy) — tai aj delivered hole gotokaler order "আজ"-teo dekhabe.
+**Date rule (orders tab):** আজ = cholti sales day-te banano order (status jai hok); গতকাল = sesh-bondho din; সব = sob. Date kokhono status lukay na. `statusTs` = last status-confirm time (sob path-e set hoy; full-deliver-e partial flag auto-clear).
 
 ---
 
