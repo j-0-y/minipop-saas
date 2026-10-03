@@ -68,6 +68,8 @@ export interface Order {
   incoming?: OrderItem[] | null;
   /** partial delivery flag — kichu mal ferot aste pare (checkbox diye tulte hoy) */
   partial?: boolean;
+  /** user boleche ar kichu asbe na — auto-check/webhook/track ar flag tulbe na */
+  partialDismissed?: boolean;
   /** partial theke hate-peye stock-e tola items (double-add atkate) */
   receivedBack?: OrderItem[];
   status: OrderStatus;
