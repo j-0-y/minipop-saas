@@ -3,8 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShop } from "@/hooks/useShop";
 import { useAuth } from "@/hooks/useAuth";
-import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError, fraudCheck } from "@/lib/api";
-import type { FraudReport } from "@/lib/api";
+import { steadApi, createParcel, bulkParcels, returnParcel, steadLastError } from "@/lib/api";
 import {
   uid,
   todayBn,
@@ -122,124 +121,6 @@ function QuickReply() {
         </div>
       ))}
     </Card>
-  );
-}
-
-/* ---------------- Fraud check (BD Courier) ----------------
-   11-digit phone হলেই auto call -> short report.
-   Server proxy (/api/fraud-check) key লুকিয়ে রাখে, browser-e key যায় না. */
-function FraudBox({ phone }: { phone: string }) {
-  const [st, setSt] = useState<"idle" | "loading" | "ok" | "fail">("idle");
-  const [rep, setRep] = useState<FraudReport | null>(null);
-  const [tick, setTick] = useState(0);
-  const cache = useRef<Map<string, FraudReport>>(new Map());
-  const seq = useRef(0);
-  const p = (phone || "").trim();
-  const valid = /^01\d{9}$/.test(p);
-
-  useEffect(() => {
-    if (!valid) {
-      setSt("idle");
-      setRep(null);
-      return;
-    }
-    const hit = cache.current.get(p);
-    if (hit) {
-      setRep(hit);
-      setSt("ok");
-      return;
-    }
-    const id = ++seq.current;
-    setSt("loading");
-    const t = setTimeout(async () => {
-      try {
-        const r = await fraudCheck(p);
-        if (seq.current !== id) return;
-        if (r) {
-          cache.current.set(p, r);
-          setRep(r);
-          setSt("ok");
-        } else {
-          setRep(null);
-          setSt("fail");
-        }
-      } catch {
-        if (seq.current === id) {
-          setRep(null);
-          setSt("fail");
-        }
-      }
-    }, 600);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p, valid, tick]);
-
-  if (!valid) return null;
-  if (st === "loading")
-    return (
-      <div className="mt-1 rounded-xl border border-gray-200 bg-gray-50 p-2 text-[13px] text-gray-500">
-        ⏳ ফ্রড চেক হচ্ছে... ({p})
-      </div>
-    );
-  if (st === "fail")
-    return (
-      <div className="mt-1 flex items-center justify-between gap-2 rounded-xl border border-gray-200 bg-gray-50 p-2 text-[13px]">
-        <span>⚠️ ফ্রড চেক হয়নি (key/net চেক করুন)</span>
-        <button
-          className="flex-none rounded-lg bg-gray-200 px-2 py-1 text-xs font-bold active:scale-95"
-          onClick={() => {
-            cache.current.delete(p);
-            setTick((t) => t + 1);
-          }}
-        >
-          ↻ আবার
-        </button>
-      </div>
-    );
-  if (st !== "ok" || !rep) return null;
-
-  const rv = rep.risk_verdict || null;
-  const color = (rv?.color || rv?.level || "").toLowerCase();
-  const isGreen = color.includes("green") || color.includes("safe");
-  const isRed = color.includes("red") || color.includes("danger") || color.includes("high");
-  const boxCls = isGreen
-    ? "border-green-200 bg-green-50"
-    : isRed
-      ? "border-red-200 bg-red-50"
-      : "border-yellow-200 bg-yellow-50";
-  const badge = rv?.label || (rep.rate >= 80 ? "Safe" : rep.rate >= 50 ? "সতর্ক" : "ঝুঁকি");
-  const badgeIcon = isGreen ? "✅" : isRed ? "🚨" : "⚠️";
-  const tops = (rep.couriers || []).filter((c) => c.orders > 0).slice(0, 4);
-
-  return (
-    <div className={`mt-1 rounded-xl border p-2 text-[13px] ${boxCls}`}>
-      <div className="flex items-center justify-between gap-2">
-        <b>
-          {badgeIcon} {badge}
-          {rv?.action ? <span className="font-normal text-gray-600"> • {rv.action}</span> : null}
-        </b>
-        <button
-          className="flex-none rounded-lg bg-white/70 px-2 py-0.5 text-xs text-gray-500 active:scale-95"
-          title="আবার চেক"
-          onClick={() => {
-            cache.current.delete(p);
-            setTick((t) => t + 1);
-          }}
-        >
-          ↻
-        </button>
-      </div>
-      <div className="mt-0.5">
-        📦 {rep.total} • ✅ {rep.delivered} • ❌ {rep.cancelled} • সফল {rep.rate}%
-      </div>
-      {rv?.reasons?.length ? <div className="text-xs text-gray-600">💡 {rv.reasons[0]}</div> : null}
-      {tops.length > 0 && (
-        <div className="mt-0.5 text-xs text-gray-600">
-          {tops.map((c) => `${c.name} ${c.orders} (✅${c.delivered} ${c.rate}%)`).join(" • ")}
-        </div>
-      )}
-      {rep.portalNote ? <div className="mt-0.5 text-[11px] text-gray-400">{rep.portalNote}</div> : null}
-    </div>
   );
 }
 
@@ -738,7 +619,6 @@ function OrderModal({ editing, onClose }: { editing: Order | null; onClose: () =
             ))}
           </select>
         </div>
-        <FraudBox phone={phone} />
         <textarea
           className={inputCls}
           rows={2}
@@ -1007,37 +887,33 @@ export default function OrdersTab() {
   const [q, setQ] = useState("");
   const [df, setDf] = useState<string>("today"); // default: aj
   const [customDate, setCustomDate] = useState("");
+  const [retOnly, setRetOnly] = useState(false); // ↩️ ফেরত-বাকি view (date ignore)
+  const [sel, setSel] = useState<Record<string, number[]>>({}); // orderId -> tick row index
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
 
   // dokan-chara admin-er jonno "সংযোগ নেই" spinner dhoro na
   const syncing = !ready || cloudMsg.includes("⏳") || (cloudMsg.includes("সংযোগ নেই") && !!shopId);
 
+  const todayK = dayKeyOf(Date.now());
   const yestK = dayKeyOf(Date.now() - 864e5);
 
-  // Sales Day rule (simple):
-  // - আজ = চলতি Sales Day-তে বানানো অর্ডার (salesDay.start → এখন), Delivered বাদে।
-  //   Sales Day close না হওয়া পর্যন্ত এখানেই থাকবে।
-  // - গতকাল = সবচেয়ে শেষে close হওয়া Sales Day-এর অর্ডার, Delivered বাদে।
-  // - ডেলিভারড = সব Delivered (auto-check/manual যেভাবেই হোক, এখানে move করবে)।
-  // - তাই আজ delivered হলেও "আজ"-তে আর দেখাবে না — শুধু ডেলিভারড ট্যাবে যাবে।
-  const openStart = db.salesDay?.start ?? 0;
-  const prevDay = (db.salesDays || [])[0];
-  const inOpen = (o: Order) => (o.ts || 0) >= openStart;
-  const inPrev = (o: Order) => {
-    if (prevDay) return (o.ts || 0) >= prevDay.start && (o.ts || 0) < prevDay.end;
-    // এখনো কোনো দিন close হয়নি — calendar গতকাল fallback
-    return dayKeyOf(o.ts) === yestK;
-  };
+  // Date rule: khola order = create-date; final (Delivered/Cancel/Return) = status-change date.
+  // Tai aj delivered hole (gotokal order) "আজ"-te dekhabe. Date kokhono status lukay na.
+  const effTs = (o: Order) =>
+    (o.status === "Delivered" || o.status === "Cancelled" || o.status === "Returned") && o.statusTs
+      ? o.statusTs
+      : o.ts || 0;
   const passDate = (o: Order) => {
     if (df === "all") return true;
-    if (df === "delivered") return o.status === "Delivered";
-    if (df === "today") return o.status !== "Delivered" && inOpen(o);
-    if (df === "yday") return o.status !== "Delivered" && inPrev(o);
+    const t = effTs(o);
+    if (!t) return false;
+    if (df === "today") return dayKeyOf(t) === todayK;
+    if (df === "yday") return dayKeyOf(t) === yestK;
     if (df === "custom" && customDate) {
       const [y, m, dd] = customDate.split("-").map(Number);
       if (!y || !m || !dd) return true;
-      return dayKeyOf(o.ts) === `${y}-${m - 1}-${dd}`;
+      return dayKeyOf(t) === `${y}-${m - 1}-${dd}`;
     }
     return true;
   };
@@ -1047,39 +923,46 @@ export default function OrdersTab() {
     return hay.includes(q.trim().toLowerCase());
   };
 
-  const list = (db.orders || [])
-    .filter((o) => {
-      if (!o) return false;
-      if (!matchQ(o)) return false;
-      if (!passDate(o)) return false;
-      return true;
-    })
-    .sort((a, b) => {
-      // ডেলিভারড ট্যাবে সদ্য delivered আগে
-      if (df === "delivered") return (b.statusTs || b.ts || 0) - (a.statusTs || a.ts || 0);
-      return (b.ts || 0) - (a.ts || 0);
-    });
+  // ফেরত-বাকি: cancel+incoming pending, ba partial flag (hate-pawa baki)
+  const isRetPending = (o: Order) =>
+    !!o &&
+    ((o.status === "Cancelled" && (o.incoming || []).length > 0) ||
+      (!!o.partial && o.status !== "Cancelled" && o.status !== "Returned"));
+
+  const list = (db.orders || []).filter((o) => {
+    if (!o) return false;
+    if (!matchQ(o)) return false;
+    // ফেরত view: sob tarikher pending (date ignore) — khonja-khunji sesh
+    if (retOnly) return isRetPending(o);
+    if (!passDate(o)) return false;
+    return true;
+  });
+
+  const retCount = useMemo(() => (db.orders || []).filter(isRetPending).length, [db.orders]);
 
   const dateCounts = useMemo(() => {
     let today = 0,
-      yday = 0,
-      delivered = 0;
+      yday = 0;
     for (const o of db.orders || []) {
       if (!o || !matchQ(o)) continue;
-      if (o.status === "Delivered") delivered++;
-      else if (inOpen(o)) today++;
-      else if (inPrev(o)) yday++;
+      const t = effTs(o);
+      if (!t) continue;
+      const k = dayKeyOf(t);
+      if (k === todayK) today++;
+      else if (k === yestK) yday++;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    return { today, yday, delivered };
-  }, [db.orders, q, openStart, prevDay?.id]);
+    return { today, yday };
+  }, [db.orders, q]);
 
   const clearFilters = () => {
-    setDf("today");
+    setDf("all");
     setQ("");
     setCustomDate("");
+    setRetOnly(false);
+    setSel({});
   };
-  const filtersOn = df === "custom" || q.trim() !== "";
+  const filtersOn = df !== "all" || q.trim() !== "" || retOnly;
 
   const openNew = () => {
     setEditing(null);
@@ -1147,6 +1030,75 @@ export default function OrdersTab() {
     });
   };
 
+  const toggleSel = (orderId: string, i: number) =>
+    setSel((s) => {
+      const cur = s[orderId] ?? [];
+      return { ...s, [orderId]: cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i] };
+    });
+
+  /** Partial/manual receive: tick-dewa item SUDHU stock-e tole (double-add impossible).
+   *  Cancel + sob tick = ager "Return পেয়েছি" er moto (incoming khali → Returned). */
+  const receiveSelected = async (o: Order) => {
+    const isCancel = o.status === "Cancelled";
+    const pool = isCancel ? o.incoming || [] : o.items || [];
+    const defAll = isCancel ? pool.map((_, i) => i) : [];
+    const picks = ((sel[o.id] ?? defAll) as number[]).filter((i) => pool[i]);
+    if (!picks.length) {
+      alert("কোনো আইটেম টিক দিন");
+      return;
+    }
+    const n = picks.reduce((a, i) => a + (+pool[i].qty || 0), 0);
+    await mutateAndSync((d) => {
+      const x = d.orders.find((y) => y.id === o.id);
+      if (!x) return;
+      const src = isCancel ? x.incoming || [] : x.items || [];
+      const chosen = picks.filter((i) => src[i]).map((i) => src[i]);
+      if (!chosen.length) return;
+      restoreInto(d, chosen);
+      if (isCancel) {
+        x.incoming = src.filter((_, i) => !picks.includes(i));
+        if (!x.incoming.length) {
+          x.status = "Returned";
+          x.statusTs = Date.now();
+        }
+      } else {
+        const rb = [...(x.receivedBack || [])];
+        for (const t of chosen) {
+          const ex = rb.find((r) => r.variantId === t.variantId && r.productId === t.productId);
+          if (ex) ex.qty += +t.qty || 0;
+          else rb.push(JSON.parse(JSON.stringify(t)));
+        }
+        x.receivedBack = rb;
+        const covered = (x.items || []).every((it) => {
+          const got = rb
+            .filter((r) => r.variantId === it.variantId && r.productId === it.productId)
+            .reduce((a, r) => a + (+r.qty || 0), 0);
+          return got >= (+it.qty || 0);
+        });
+        if (covered) x.partial = false;
+      }
+      d.moves.unshift({
+        id: `${Date.now()}r${Math.random().toString(36).slice(2, 6)}`,
+        date: new Date().toLocaleString("bn-BD"),
+        text: `📥 ফেরত পেলেন ${x.id} (+${n} pcs${isCancel ? "" : " partial"})`,
+      });
+    });
+    setSel((s) => {
+      const c = { ...s };
+      delete c[o.id];
+      return c;
+    });
+    notify("📥 ফেরত পেয়েছেন", `${o.id}: +${n} pcs stock এ`);
+  };
+
+  const dismissPartial = async (o: Order) => {
+    if (!confirm("আর কিছু ফেরত আসবে না? (list থেকে সরবে)")) return;
+    await mutateAndSync((d) => {
+      const x = d.orders.find((y) => y.id === o.id);
+      if (x) x.partial = false;
+    });
+  };
+
   const del = async (o: Order) => {
     const cid = (o.steadfastId || "").trim();
     if (
@@ -1210,11 +1162,14 @@ export default function OrdersTab() {
       x.liveUpdate = new Date().toLocaleString("bn-BD");
       x.statusTs = Date.now();
       const s = String(d).toLowerCase();
-      if (s.includes("deliver") && x.status !== "Delivered") x.status = "Delivered";
+      if (s.includes("deliver") && !s.includes("partial") && x.status !== "Delivered") x.status = "Delivered";
       else if ((s.includes("cancel") || s.includes("return")) && x.status !== "Cancelled" && x.status !== "Returned") {
         if (x.steadfastId) x.incoming = JSON.parse(JSON.stringify(x.items || []));
         else restoreInto(dd, x.items);
         x.status = "Cancelled";
+      } else if (s.includes("partial") && x.status !== "Cancelled" && x.status !== "Returned") {
+        x.partial = true;
+        dd.moves.unshift({ id: `${Date.now()}p`, date: new Date().toLocaleString("bn-BD"), text: `↩️ Partial ${x.id} (${d}) — ফেরত মাল টিক দিয়ে তুলুন` });
       } else if (x.status === "Pending" || x.status === "Packed") x.status = "Shipped";
     });
     alert(`📡 ${o.id}: ${d}`);
@@ -1386,6 +1341,8 @@ export default function OrdersTab() {
         } else if (prev === "Pending" || prev === "Packed") {
           next = "Shipped";
         }
+        const partialHit =
+          s.includes("partial") && prev !== "Cancelled" && prev !== "Returned" && next !== "Delivered" && next !== "Cancelled";
         const movedText =
           next === "Delivered" && prev !== "Delivered"
             ? `✅ ডেলিভারড ${o.id} (auto-check) — ৳${codOf(o)}`
@@ -1408,6 +1365,14 @@ export default function OrdersTab() {
           } else if ((x.status === "Pending" || x.status === "Packed") && next === "Shipped") {
             x.status = "Shipped";
           }
+          if (partialHit && !x.partial) {
+            x.partial = true;
+            dd.moves.unshift({
+              id: `${Date.now()}p${Math.random().toString(36).slice(2, 6)}`,
+              date: new Date().toLocaleString("bn-BD"),
+              text: `↩️ Partial ${x.id} (${d}) — ফেরত মাল টিক দিয়ে তুলুন`,
+            });
+          }
           if (movedText) {
             dd.moves.unshift({
               id: `${Date.now()}a${Math.random().toString(36).slice(2, 6)}`,
@@ -1416,12 +1381,14 @@ export default function OrdersTab() {
             });
           }
         });
-        if (next !== prev) {
+        if (next !== prev || partialHit) {
           changed++;
           if (next === "Delivered") notify("✅ ডেলিভারড (auto)", `${o.id} • ৳${codOf(o)}`);
           else if (next === "Cancelled") {
             const n = (o.items || []).reduce((a, t) => a + (+t.qty || 0), 0);
             notify("⚠️ ক্যানসেল (auto)", `${o.id}: ${n} pcs ফেরত আসছে`);
+          } else if (partialHit) {
+            notify("↩️ Partial delivery (auto)", `${o.id}: ফেরত মাল টিক দিয়ে তুলুন`);
           }
         }
         await new Promise((r) => setTimeout(r, 800));
@@ -1474,7 +1441,6 @@ export default function OrdersTab() {
         {[
           { id: "today", label: `আজ (${dateCounts.today})` },
           { id: "yday", label: `গতকাল (${dateCounts.yday})` },
-          { id: "delivered", label: `✅ ডেলিভারড (${dateCounts.delivered})` },
           { id: "all", label: "সব" },
         ].map((c) => (
           <Btn key={c.id} small color={df === c.id ? "pink" : "gray"} onClick={() => setDf(c.id)}>
@@ -1489,24 +1455,20 @@ export default function OrdersTab() {
             if (e.target.value) setDf("custom");
           }}
           className="rounded-[10px] border-[1.5px] border-pink-200 bg-white p-1.5 text-sm"
-          title="নির্দিষ্ট তারিখ (বানানোর দিন)"
+          title="নির্দিষ্ট তারিখ"
         />
         {df === "custom" && customDate ? (
           <small className="font-bold text-brand">{customDate}</small>
         ) : null}
+        <Btn small color={retOnly ? "pink" : "orange"} onClick={() => setRetOnly((v) => !v)} title="ফেরত-বাকি সব (তারিখ ছাড়া)">
+          ↩️ ফেরত ({retCount})
+        </Btn>
         {filtersOn ? (
           <Btn small color="red" onClick={clearFilters}>
             ✕ Clear
           </Btn>
         ) : null}
       </div>
-      <p className="mt-1 text-center text-[11px] text-gray-400">
-        {df === "today" && "🧾 আজ = চলতি Sales Day (close না হওয়া পর্যন্ত এখানেই থাকবে, Delivered বাদে)"}
-        {df === "yday" && "🕘 গতকাল = শেষ close হওয়া Sales Day (Delivered বাদে)"}
-        {df === "delivered" && "✅ auto-check/manual — delivered হলেই এখানে move করবে"}
-        {df === "all" && "📦 সব অর্ডার একসাথে"}
-        {df === "custom" && "📅 ওই তারিখে বানানো অর্ডার"}
-      </p>
       {autoMsg ? (
         <p className="mt-1 text-center text-[11px] text-gray-400">{autoMsg}</p>
       ) : (
@@ -1550,7 +1512,13 @@ export default function OrdersTab() {
             )}
             {(db.orders || []).length > 0 && list.length === 0 && !syncing && (
               <div className="text-center">
-                <Empty text="এই ফিল্টারে কিছু নেই।" />
+                <Empty
+                  text={
+                    retOnly
+                      ? "ফেরত-বাকি কিছু নেই ✅ — সব মাল হাতে পেয়েছেন!"
+                      : "এই ফিল্টারে কিছু নেই।"
+                  }
+                />
                 <Btn small color="red" onClick={clearFilters}>
                   ✕ Clear (সব দেখুন)
                 </Btn>
@@ -1642,7 +1610,7 @@ export default function OrdersTab() {
                   )}
                 </div>
               )}
-              {inc > 0 && (
+              {inc > 0 && !retOnly && (
                 <div className="mt-1.5 rounded-lg bg-purple-50 p-2 text-xs">
                   📦 ফেরত আসছে: +{inc} pcs{" "}
                   {o.status === "Cancelled" && (
@@ -1650,6 +1618,72 @@ export default function OrdersTab() {
                       📥 Return পেয়েছি
                     </Btn>
                   )}
+                </div>
+              )}
+              {retOnly && o.status === "Cancelled" && (o.incoming || []).length > 0 && (
+                <div className="mt-1.5 rounded-lg bg-purple-50 p-2 text-xs">
+                  <b>📦 ফেরত আসছে — হাতে পাওয়া মাল টিক দিন:</b>
+                  {(o.incoming || []).map((t, i) => {
+                    const allIdx = (o.incoming || []).map((_, j) => j);
+                    const on = ((sel[o.id] ?? allIdx) as number[]).includes(i);
+                    return (
+                      <label key={i} className="mt-1 flex items-center gap-2 rounded-lg bg-white p-1.5">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 flex-none"
+                          checked={on}
+                          onChange={() => toggleSel(o.id, i)}
+                        />
+                        <span className="flex-1">
+                          {t.productName} [{t.variantLabel}] x {t.qty}
+                        </span>
+                      </label>
+                    );
+                  })}
+                  <div className="mt-1.5">
+                    <Btn small color="green" onClick={() => void receiveSelected(o)}>
+                      📥 পেয়েছি (টিক দেওয়া)
+                    </Btn>
+                  </div>
+                </div>
+              )}
+              {retOnly && !!o.partial && o.status !== "Cancelled" && o.status !== "Returned" && (
+                <div className="mt-1.5 rounded-lg bg-orange-50 p-2 text-xs">
+                  <b>↩️ Partial — হাতে পাওয়া মাল টিক দিন:</b>
+                  {(o.items || []).map((t, i) => {
+                    const got = (o.receivedBack || [])
+                      .filter((r) => r.variantId === t.variantId && r.productId === t.productId)
+                      .reduce((a, r) => a + (+r.qty || 0), 0);
+                    if (got >= (+t.qty || 0)) {
+                      return (
+                        <div key={i} className="mt-1 rounded-lg bg-white p-1.5 text-gray-500">
+                          ✅ {t.productName} [{t.variantLabel}] x {t.qty} — তোলা হয়েছে
+                        </div>
+                      );
+                    }
+                    const on = ((sel[o.id] ?? []) as number[]).includes(i);
+                    return (
+                      <label key={i} className="mt-1 flex items-center gap-2 rounded-lg bg-white p-1.5">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 flex-none"
+                          checked={on}
+                          onChange={() => toggleSel(o.id, i)}
+                        />
+                        <span className="flex-1">
+                          {t.productName} [{t.variantLabel}] x {t.qty}
+                        </span>
+                      </label>
+                    );
+                  })}
+                  <div className="mt-1.5 flex gap-1.5">
+                    <Btn small color="green" onClick={() => void receiveSelected(o)}>
+                      📥 পেয়েছি (টিক দেওয়া)
+                    </Btn>
+                    <Btn small color="gray" onClick={() => void dismissPartial(o)}>
+                      আর বাকি নেই
+                    </Btn>
+                  </div>
                 </div>
               )}
               <div className="mt-1.5 flex gap-2">
