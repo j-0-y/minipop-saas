@@ -290,7 +290,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
             d.moves.unshift({ id: uid(), date: todayBn(), text: `↩️ ক্যানসেল ${o.id} — ফেরত আসছে (+${n}) (auto)` });
             note = { title: "⚠️ ক্যানসেল", body: `${o.id}: ${n} pcs ফেরত আসছে` };
           }
-        } else if (s.includes("partial") && !already) {
+        } else if (s.includes("partial") && !already && !o.partialDismissed) {
           // partial delivery: kichu mal ferot aste pare — auto stock barano jabe NA (hate pawar age na).
           // ↩️ ফেরত view-te checkbox diye tulte hobe. Prothom bar sudhu bell/history.
           o.partial = true;
