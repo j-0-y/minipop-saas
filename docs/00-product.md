@@ -115,9 +115,13 @@ Event → `shop_events` → owner app khulle drain → `applyEvent`:
   auto-retry ese jay), token mismatch, env missing.
 - Webhook na thakle `🔄 Live Track` button-e same mapping (manual).
 
-**Return-hate-pawa flow:** Cancelled + `incoming>0` → `📥 Return পেয়েছি`
-(`receive()`) → stock jog + Returned. **Double-restore guard ache** (Cancelled
-theke ele abar restore hoy na) — soriyo na.
+**Return-hate-pawa flow (auto stock-up kokhono NA — hate na pawa porjonto na,
+nahole oversell!):** Cancelled + `incoming` (rastay thaka mal) → **↩️ ফেরত (N)**
+view-te sob ferot-baki ek jaygay (khonja lagena, tarikh ignore) → item-e **টিক**
+diye `📥 পেয়েছি` → SUDHU tick-dewa stock-e + baki incoming-e thake; sob sesh
+hole Returned. Partial delivery (`partial` flag: webhook/track/auto-check set
+kore) → order-ei checkbox + `receivedBack` record (double-add impossible) +
+`আর বাকি নেই` dismiss. Double-restore guard + statusTs ache — soriyo na.
 
 ---
 
@@ -140,7 +144,9 @@ copy jonno). Choto/manual paste ager motoi chole.
 
 Card: status dropdown, COD edit (positive only), CID manual (khali thakle),
 Live Track, Steadfast-e pathan, return-request (CID thakle), edit (owner),
-reply-copy, delete (owner, durable). **Default filter: ⏳ বাকি (Pending/Packed/Shipped) + আজ।** Status chips (count soho) + date chips (আজ/গতকাল/নির্দিষ্ট তারিখ/সব) + search (customer/phone/CID/tracking) + ✕ Clear. Filter-e kichu na mille clear offer.
+reply-copy, delete (owner, durable). **Filter sudhu date diye: আজ/গতকাল/নির্দিষ্ট
+তারিখ/সব (+search + ✕ Clear)** — date kokhono status lukay na. Card-e per-item
+selling price (`@৳`) soho.
 **Date rule:** khola order = create-date; Delivered/Cancelled/Returned = status-change date (`statusTs`, sob status-change path-e set hoy) — tai aj delivered hole gotokaler order "আজ"-teo dekhabe.
 
 ---
