@@ -259,6 +259,10 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
       const matched = (!!cid || !!inv) && dbRef.current.orders.some(
         (x) => String(x.steadfastId || "") === cid || x.id === inv
       );
+      // repeat partial event-e bell/history spam atkate: age flag chilo kina mone rakho
+      const wasPartial = !!dbRef.current.orders.find(
+        (x) => String(x.steadfastId || "") === cid || x.id === inv
+      )?.partial;
       let note: { title: string; body: string } | null = null;
       mutate((d) => {
         const o = d.orders.find((x) => String(x.steadfastId || "") === cid || x.id === inv);
@@ -272,6 +276,7 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
         const already = o.status === "Cancelled" || o.status === "Returned";
         if (s.includes("deliver") && !s.includes("partial") && o.status !== "Delivered") {
           o.status = "Delivered";
+          o.partial = false; // full deliver confirm — partial flag ar dorkar nai
           d.moves.unshift({ id: uid(), date: todayBn(), text: `✅ ডেলিভারড ${o.id} (auto) — ৳${codOf(o)}` });
           note = { title: "✅ ডেলিভারড", body: `${o.id} • ৳${codOf(o)}${msg ? " • " + msg : ""}` };
         } else if (!already && (s.includes("cancel") || s.includes("return"))) {
@@ -287,10 +292,12 @@ export function ShopProvider({ children }: { children: React.ReactNode }) {
           }
         } else if (s.includes("partial") && !already) {
           // partial delivery: kichu mal ferot aste pare — auto stock barano jabe NA (hate pawar age na).
-          // ↩️ ফেরত view-te checkbox diye tulte hobe.
+          // ↩️ ফেরত view-te checkbox diye tulte hobe. Prothom bar sudhu bell/history.
           o.partial = true;
-          d.moves.unshift({ id: uid(), date: todayBn(), text: `↩️ Partial ${o.id} (${st}) — ফেরত মাল টিক দিয়ে তুলুন` });
-          note = { title: "↩️ Partial delivery", body: `${o.id}: কিছু মাল ফেরত আসতে পারে — টিক দিয়ে তুলুন` };
+          if (!wasPartial) {
+            d.moves.unshift({ id: uid(), date: todayBn(), text: `↩️ Partial ${o.id} (${st}) — ফেরত মাল টিক দিয়ে তুলুন` });
+            note = { title: "↩️ Partial delivery", body: `${o.id}: কিছু মাল ফেরত আসতে পারে — টিক দিয়ে তুলুন` };
+          }
         } else if ((o.status === "Pending" || o.status === "Packed") && st) {
           o.status = "Shipped";
         }
